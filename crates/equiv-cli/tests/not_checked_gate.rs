@@ -8,7 +8,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_equiv");
-const ENTRYPOINT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/equiv-review-entrypoint.sh");
+const ENTRYPOINT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../scripts/equiv-review-entrypoint.sh"
+);
 
 fn dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("equiv_cli_ncg_{name}_{}", std::process::id()));
@@ -19,7 +22,14 @@ fn dir(name: &str) -> PathBuf {
 
 fn git(d: &Path, args: &[&str]) {
     let ok = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .current_dir(d)
         .output()
@@ -46,8 +56,18 @@ fn auto_with_only_unchecked_functions_exits_2_not_green() {
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(out.status.code(), Some(2), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
-    let headline = stdout.lines().skip_while(|l| !l.starts_with("## equiv review")).skip(1).find(|l| !l.trim().is_empty()).unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let headline = stdout
+        .lines()
+        .skip_while(|l| !l.starts_with("## equiv review"))
+        .skip(1)
+        .find(|l| !l.trim().is_empty())
+        .unwrap();
     assert!(headline.contains("Nothing was checked"), "{headline}");
     assert!(!headline.to_lowercase().contains("preserved"), "{headline}");
     assert!(stdout.contains("`g`"), "{stdout}");
@@ -57,7 +77,11 @@ fn auto_with_only_unchecked_functions_exits_2_not_green() {
 /// so the entrypoint's gate policy can be tested without a real review.
 fn fake_bin(d: &Path, code: u8) -> PathBuf {
     let p = d.join(format!("fake-equiv-{code}"));
-    std::fs::write(&p, format!("#!/bin/sh\necho '<!-- equiv-review -->'\necho 'fake comment'\nexit {code}\n")).unwrap();
+    std::fs::write(
+        &p,
+        format!("#!/bin/sh\necho '<!-- equiv-review -->'\necho 'fake comment'\nexit {code}\n"),
+    )
+    .unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -81,7 +105,11 @@ fn gate(d: &Path, code: u8, fail: &str, fail_not_checked: Option<&str>) -> (i32,
         c.env("EQUIV_FAIL_NOT_CHECKED", v);
     }
     let out = c.output().unwrap();
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     (out.status.code().unwrap_or(-1), text)
 }
 
@@ -90,17 +118,32 @@ fn gate_policy_divergence_fails_not_checked_passes_by_default() {
     let d = dir("gate");
     // not checked (2): passes by default, and says so visibly
     let (code, text) = gate(&d, 2, "true", None);
-    assert_eq!(code, 0, "not checked must not block the merge by default:\n{text}");
-    assert!(text.contains("fake comment"), "the comment is still printed:\n{text}");
-    assert!(text.contains("not checked"), "swallowing exit 2 must leave a visible line:\n{text}");
+    assert_eq!(
+        code, 0,
+        "not checked must not block the merge by default:\n{text}"
+    );
+    assert!(
+        text.contains("fake comment"),
+        "the comment is still printed:\n{text}"
+    );
+    assert!(
+        text.contains("not checked"),
+        "swallowing exit 2 must leave a visible line:\n{text}"
+    );
     // not checked (2) with the opt-in: fails
     let (code, text) = gate(&d, 2, "true", Some("true"));
-    assert_eq!(code, 2, "fail-on-not-checked=true must fail the gate:\n{text}");
+    assert_eq!(
+        code, 2,
+        "fail-on-not-checked=true must fail the gate:\n{text}"
+    );
     // divergence (1): fails with the default input, passes with fail-on-divergence=false
     let (code, text) = gate(&d, 1, "true", None);
     assert_eq!(code, 1, "a divergence must fail the gate:\n{text}");
     let (code, text) = gate(&d, 1, "false", None);
-    assert_eq!(code, 0, "fail-on-divergence=false still posts and passes:\n{text}");
+    assert_eq!(
+        code, 0,
+        "fail-on-divergence=false still posts and passes:\n{text}"
+    );
     assert!(text.contains("fake comment"), "{text}");
     // equivalent (0): passes
     let (code, _) = gate(&d, 0, "true", None);

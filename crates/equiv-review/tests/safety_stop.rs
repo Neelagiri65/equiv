@@ -10,8 +10,8 @@
 //!   - the deterministic step budget still applies first and is unchanged;
 //!   - other functions in the same PR run still report.
 use equiv_review::{
-    render_markdown, review, review_limited, run_pr_limited, ArgType, PrCheck, ReviewSpec,
-    ReviewVerdict, DEFAULT_BUDGET,
+    ArgType, DEFAULT_BUDGET, PrCheck, ReviewSpec, ReviewVerdict, render_markdown, review,
+    review_limited, run_pr_limited,
 };
 use std::io::Write;
 use std::time::{Duration, Instant};
@@ -24,7 +24,17 @@ fn tmp(name: &str, body: &str) -> std::path::PathBuf {
 }
 
 fn spec(func: &str) -> ReviewSpec {
-    ReviewSpec { func: func.into(), args: vec![ArgType::Int], n: 20, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+    ReviewSpec {
+        func: func.into(),
+        args: vec![ArgType::Int],
+        n: 20,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    }
 }
 
 const TERMINATES: &str = "def f(x):\n    return x\n";
@@ -39,17 +49,34 @@ fn long_c_level_run_is_stopped_within_the_limit() {
     let refr = tmp("c_long_r", TERMINATES);
     let t = Instant::now();
     let out = review_limited(&cand, &refr, &spec("f"), 2);
-    assert!(t.elapsed() < RETURN_WITHIN, "safety stop took {:?}", t.elapsed());
+    assert!(
+        t.elapsed() < RETURN_WITHIN,
+        "safety stop took {:?}",
+        t.elapsed()
+    );
     let stop = out.expect_err("a run past the safety limit must not produce a receipt");
     let why = stop.reason();
     assert!(why.contains("could not check"), "{why}");
-    assert!(why.contains("2 s safety limit"), "reason must state the limit: {why}");
-    assert!(why.contains("not part of the deterministic budget"), "{why}");
+    assert!(
+        why.contains("2 s safety limit"),
+        "reason must state the limit: {why}"
+    );
+    assert!(
+        why.contains("not part of the deterministic budget"),
+        "{why}"
+    );
     // A check that cannot finish checks nothing, so the reason says what makes
     // it cheaper: fewer or smaller inputs, or a lower step budget.
-    assert!(why.contains("input domain") && why.contains("int[0..1000]"), "names a domain and shows one: {why}");
+    assert!(
+        why.contains("input domain") && why.contains("int[0..1000]"),
+        "names a domain and shows one: {why}"
+    );
     assert!(why.contains("--budget"), "names the budget flag: {why}");
-    assert_eq!(why.lines().count(), 1, "one line, so it fits a table cell: {why}");
+    assert_eq!(
+        why.lines().count(),
+        1,
+        "one line, so it fits a table cell: {why}"
+    );
     assert_eq!(stop.exit_code(), 2, "a safety stop is never green");
 }
 
@@ -60,7 +87,10 @@ fn whole_process_group_is_killed() {
     // The grandchild records its own pid (exec makes the shell become
     // `sleep`), so group death is asserted directly, not inferred from the
     // review returning promptly.
-    let pidfile = std::env::temp_dir().join(format!("equiv_safety_{}_grandchild.pid", std::process::id()));
+    let pidfile = std::env::temp_dir().join(format!(
+        "equiv_safety_{}_grandchild.pid",
+        std::process::id()
+    ));
     let _ = std::fs::remove_file(&pidfile);
     let cand = tmp(
         "grandchild_c",
@@ -72,7 +102,11 @@ fn whole_process_group_is_killed() {
     let refr = tmp("grandchild_r", TERMINATES);
     let t = Instant::now();
     let out = review_limited(&cand, &refr, &spec("f"), 2);
-    assert!(t.elapsed() < RETURN_WITHIN, "group kill took {:?}", t.elapsed());
+    assert!(
+        t.elapsed() < RETURN_WITHIN,
+        "group kill took {:?}",
+        t.elapsed()
+    );
     assert!(out.is_err(), "expected a safety stop");
     let pid: u32 = std::fs::read_to_string(&pidfile)
         .expect("the grandchild must have started and written its pid")
@@ -95,7 +129,10 @@ fn whole_process_group_is_killed() {
     while alive(pid) && Instant::now() < deadline {
         std::thread::sleep(Duration::from_millis(100));
     }
-    assert!(!alive(pid), "grandchild sleep (pid {pid}) survived the group kill");
+    assert!(
+        !alive(pid),
+        "grandchild sleep (pid {pid}) survived the group kill"
+    );
     let _ = std::fs::remove_file(&pidfile);
 }
 
@@ -109,8 +146,16 @@ fn safety_limit_is_not_part_of_the_receipt() {
     let b = review_limited(&cand, &refr, &spec("f"), 1000).expect("fast check");
     let c = review(&cand, &refr, &spec("f")).expect("fast check");
     assert!(matches!(a.verdict, ReviewVerdict::Equivalent { .. }));
-    assert_eq!(a.to_bytes(), b.to_bytes(), "receipt bytes must not depend on the safety limit");
-    assert_eq!(a.to_bytes(), c.to_bytes(), "default limit must give the same receipt");
+    assert_eq!(
+        a.to_bytes(),
+        b.to_bytes(),
+        "receipt bytes must not depend on the safety limit"
+    );
+    assert_eq!(
+        a.to_bytes(),
+        c.to_bytes(),
+        "default limit must give the same receipt"
+    );
 }
 
 #[test]
@@ -134,13 +179,31 @@ fn other_functions_in_the_run_still_report() {
     let fast_base = tmp("pr_fast_b", TERMINATES);
     // Slow FIRST: proves the run continues after a safety stop.
     let checks = vec![
-        PrCheck { name: "slow".into(), head_path: slow_head, base_path: slow_base, spec: spec("f"), twin: None },
-        PrCheck { name: "fast".into(), head_path: fast_head, base_path: fast_base, spec: spec("f"), twin: None },
+        PrCheck {
+            name: "slow".into(),
+            head_path: slow_head,
+            base_path: slow_base,
+            spec: spec("f"),
+            twin: None,
+        },
+        PrCheck {
+            name: "fast".into(),
+            head_path: fast_head,
+            base_path: fast_base,
+            spec: spec("f"),
+            twin: None,
+        },
     ];
     let (items, code) = run_pr_limited(&checks, 5);
     assert_eq!(items.len(), 2);
-    assert!(items[0].outcome.is_err(), "slow function must be a safety stop");
-    let fast = items[1].outcome.as_ref().expect("fast function must still get its receipt");
+    assert!(
+        items[0].outcome.is_err(),
+        "slow function must be a safety stop"
+    );
+    let fast = items[1]
+        .outcome
+        .as_ref()
+        .expect("fast function must still get its receipt");
     assert!(matches!(fast.verdict, ReviewVerdict::Equivalent { .. }));
     assert_eq!(code, 2, "a safety stop blocks the gate as could-not-check");
 
@@ -149,6 +212,10 @@ fn other_functions_in_the_run_still_report() {
     assert!(md.contains("not part of the deterministic budget"), "{md}");
     assert!(md.contains("1 of 2 functions could not be checked"), "{md}");
     let receipts: Vec<&str> = md.lines().filter(|l| l.contains("receipt-id")).collect();
-    assert_eq!(receipts.len(), 1, "only the fast function has a receipt: {receipts:?}");
+    assert_eq!(
+        receipts.len(),
+        1,
+        "only the fast function has a receipt: {receipts:?}"
+    );
     assert!(receipts[0].contains("`fast`"));
 }

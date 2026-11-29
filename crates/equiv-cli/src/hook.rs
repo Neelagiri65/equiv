@@ -19,9 +19,9 @@
 //! hook run costs the same whatever the size of the repository; `equiv
 //! review-pr --auto` adds them.
 
-use crate::pr::{auto_check, git_in, PrivateDir};
+use crate::pr::{PrivateDir, auto_check, git_in};
 use equiv_review::{DetectedStatus, ReviewItem, ReviewVerdict};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
@@ -37,7 +37,11 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     match args {
         [agent] if agent == "claude-code" => {}
         [] => return Err("hook: name the agent; supported: claude-code".into()),
-        [agent] => return Err(format!("hook: unknown agent `{agent}`; supported: claude-code")),
+        [agent] => {
+            return Err(format!(
+                "hook: unknown agent `{agent}`; supported: claude-code"
+            ));
+        }
         [_, extra, ..] => return Err(format!("hook: unexpected argument `{extra}`")),
     }
     let mut input = Vec::new();
@@ -54,7 +58,10 @@ pub fn run(args: &[String]) -> Result<u8, String> {
 /// What to tell the agent after this tool call, or None to stay silent.
 fn after_edit(input: &[u8]) -> Option<String> {
     let event: Value = serde_json::from_slice(input).ok()?;
-    if event.get("hook_event_name").is_some_and(|e| e.as_str() != Some("PostToolUse")) {
+    if event
+        .get("hook_event_name")
+        .is_some_and(|e| e.as_str() != Some("PostToolUse"))
+    {
         return None;
     }
     let file = event.get("tool_input")?.get("file_path")?.as_str()?;
@@ -63,14 +70,24 @@ fn after_edit(input: &[u8]) -> Option<String> {
     }
     let path = match Path::new(file) {
         p if p.is_absolute() => p.to_path_buf(),
-        p => event.get("cwd").and_then(Value::as_str).map(PathBuf::from).or_else(|| std::env::current_dir().ok())?.join(p),
+        p => event
+            .get("cwd")
+            .and_then(Value::as_str)
+            .map(PathBuf::from)
+            .or_else(|| std::env::current_dir().ok())?
+            .join(p),
     };
     let (dir, name) = (path.parent()?, path.file_name()?.to_str()?);
     // Inside a git repository, with a version at the last commit. `./name`
     // is read relative to `dir`, so no path prefix has to match (macOS temp
     // paths reach git through a symlink).
-    let prefix = git_in(dir, &["rev-parse", "--show-prefix"]).ok().filter(|o| o.status.success())?;
-    let committed = git_in(dir, &["show", &format!("HEAD:./{name}")]).ok().filter(|o| o.status.success())?.stdout;
+    let prefix = git_in(dir, &["rev-parse", "--show-prefix"])
+        .ok()
+        .filter(|o| o.status.success())?;
+    let committed = git_in(dir, &["show", &format!("HEAD:./{name}")])
+        .ok()
+        .filter(|o| o.status.success())?
+        .stdout;
     let now = std::fs::read(&path).ok()?;
     if now == committed {
         return None;
@@ -78,7 +95,10 @@ fn after_edit(input: &[u8]) -> Option<String> {
     if another_copy_took(&event) {
         return None;
     }
-    let rel = format!("{}{name}", String::from_utf8_lossy(&prefix.stdout).trim_end_matches(['\n', '\r']));
+    let rel = format!(
+        "{}{name}",
+        String::from_utf8_lossy(&prefix.stdout).trim_end_matches(['\n', '\r'])
+    );
     report(&path, &rel, &committed, &now)
 }
 
@@ -96,11 +116,29 @@ fn another_copy_took(event: &Value) -> bool {
     if call.is_empty() {
         return false;
     }
-    let Some(dir) = claims_dir() else { return false };
+    let Some(dir) = claims_dir() else {
+        return false;
+    };
     forget_old_claims(&dir);
-    let safe = |s: &str| s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(120).collect::<String>();
+    let safe = |s: &str| {
+        s.chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .take(120)
+            .collect::<String>()
+    };
     // The length keeps ("a_b", "c") and ("a", "b_c") apart.
-    let claim = dir.join(format!("{}.{}.{}", session.len(), safe(session), safe(call)));
+    let claim = dir.join(format!(
+        "{}.{}.{}",
+        session.len(),
+        safe(session),
+        safe(call)
+    ));
     let mut o = std::fs::OpenOptions::new();
     o.write(true).create_new(true);
     #[cfg(unix)]
@@ -133,7 +171,9 @@ fn ours(dir: &Path, claim: &Path) -> bool {
     {
         use std::os::unix::fs::MetadataExt;
         let owner = |p: &Path| std::fs::symlink_metadata(p).map(|m| m.uid()).ok();
-        let Ok(probe) = PrivateDir::create() else { return false };
+        let Ok(probe) = PrivateDir::create() else {
+            return false;
+        };
         let me = owner(probe.dir());
         me.is_some() && owner(dir) == me && owner(claim) == me
     }
@@ -175,7 +215,9 @@ fn claims_dir() -> Option<PathBuf> {
 }
 
 fn forget_old_claims(dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let old = entry
             .metadata()
@@ -205,11 +247,13 @@ fn report(path: &Path, rel: &str, committed: &[u8], now: &[u8]) -> Option<String
         Ok(s) => s.min(SAFETY_CAP_SECS),
         Err(e) => return cannot(e),
     };
-    let detected =
-        match equiv_review::detect_changed_functions(&String::from_utf8_lossy(committed), &String::from_utf8_lossy(now)) {
-            Ok(d) => d,
-            Err(e) => return cannot(e),
-        };
+    let detected = match equiv_review::detect_changed_functions(
+        &String::from_utf8_lossy(committed),
+        &String::from_utf8_lossy(now),
+    ) {
+        Ok(d) => d,
+        Err(e) => return cannot(e),
+    };
     if detected.is_empty() {
         return None;
     }
@@ -226,17 +270,29 @@ fn report(path: &Path, rel: &str, committed: &[u8], now: &[u8]) -> Option<String
     let mut rows = Vec::new();
     for d in detected {
         rows.push(match d.status {
-            DetectedStatus::Checkable { args } if checks.len() < MAX_CHECKS => match tmp.write(&d.name, rel, committed) {
-                Ok(base_path) => {
-                    checks.push(auto_check(d.name, path.to_path_buf(), base_path, args, budget, false));
-                    Row::Checked(checks.len() - 1)
+            DetectedStatus::Checkable { args } if checks.len() < MAX_CHECKS => {
+                match tmp.write(&d.name, rel, committed) {
+                    Ok(base_path) => {
+                        checks.push(auto_check(
+                            d.name,
+                            path.to_path_buf(),
+                            base_path,
+                            args,
+                            budget,
+                            false,
+                        ));
+                        Row::Checked(checks.len() - 1)
+                    }
+                    Err(e) => Row::Said(format!("`{}`: could not check: {e}", d.name)),
                 }
-                Err(e) => Row::Said(format!("`{}`: could not check: {e}", d.name)),
-            },
-            DetectedStatus::Checkable { .. } => {
-                Row::Said(format!("`{}`: not checked in this hook run; run {FULL_RUN}", d.name))
             }
-            DetectedStatus::NotChecked { reason } => Row::Said(format!("`{}`: not checked: {reason}", d.name)),
+            DetectedStatus::Checkable { .. } => Row::Said(format!(
+                "`{}`: not checked in this hook run; run {FULL_RUN}",
+                d.name
+            )),
+            DetectedStatus::NotChecked { reason } => {
+                Row::Said(format!("`{}`: not checked: {reason}", d.name))
+            }
         });
     }
     let (items, _) = equiv_review::run_pr_limited(&checks, safety);
@@ -262,14 +318,22 @@ fn item_line(it: &ReviewItem) -> String {
     match &r.verdict {
         ReviewVerdict::Equivalent { n, not_judged } => {
             let id = crate::hex(&r.sha256());
-            let mut s = format!("`{name}`: same behaviour on {n} generated inputs (receipt {})", &id[..12]);
+            let mut s = format!(
+                "`{name}`: same behaviour on {n} generated inputs (receipt {})",
+                &id[..12]
+            );
             if let Some(t) = equiv_review::thin_note(r) {
                 s.push_str(&format!("; {t}"));
             }
             s.push_str(&equiv_review::not_judged_note(*not_judged));
             s
         }
-        ReviewVerdict::Counterexample { input, candidate, reference, .. } => format!(
+        ReviewVerdict::Counterexample {
+            input,
+            candidate,
+            reference,
+            ..
+        } => format!(
             "`{name}`: differs at input {input}: now returns {candidate}, the committed version returns {reference}. \
              If this change is intended, say so; if it was meant to be a refactor, fix it."
         ),

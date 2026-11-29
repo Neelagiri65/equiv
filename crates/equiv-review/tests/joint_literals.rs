@@ -5,15 +5,28 @@
 //! literals are now tried together. Every diverging case here agreed on all
 //! inputs before the change.
 //! (require python3 on PATH)
-use equiv_review::{review, ArgType, ReviewSpec, ReviewVerdict, DEFAULT_BUDGET, DEFAULT_N};
+use equiv_review::{ArgType, DEFAULT_BUDGET, DEFAULT_N, ReviewSpec, ReviewVerdict, review};
 
 fn run(name: &str, cand: &str, refr: &str, args: Vec<ArgType>) -> ReviewVerdict {
     let d = std::env::temp_dir().join(format!("equiv_joint_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&d);
-    let (c, r) = (d.join(format!("{name}_c.py")), d.join(format!("{name}_r.py")));
+    let (c, r) = (
+        d.join(format!("{name}_c.py")),
+        d.join(format!("{name}_r.py")),
+    );
     std::fs::write(&c, cand).unwrap();
     std::fs::write(&r, refr).unwrap();
-    let spec = ReviewSpec { func: "f".into(), args, n: DEFAULT_N, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false };
+    let spec = ReviewSpec {
+        func: "f".into(),
+        args,
+        n: DEFAULT_N,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    };
     review(&c, &r, &spec).expect("no safety stop").verdict
 }
 
@@ -100,5 +113,8 @@ fn a_correct_rewrite_of_a_compound_condition_still_agrees_and_stays_close_in_siz
 fn one_argument_functions_get_no_joint_cases() {
     let src = "def f(n):\n    if n == 12345:\n        return 1\n    return 0\n";
     let a = run("one_a", src, src, vec![ArgType::Int]);
-    assert!(matches!(a, ReviewVerdict::Equivalent { n, .. } if n < 800), "{a:?}");
+    assert!(
+        matches!(a, ReviewVerdict::Equivalent { n, .. } if n < 800),
+        "{a:?}"
+    );
 }

@@ -6,7 +6,7 @@
 //! libraries. These tests pin: libm by name is refused under every signature,
 //! exact integer functions stay admitted, and int ** int stays admitted.
 //! (require python3 on PATH)
-use equiv_review::{review, ArgType, ReviewSpec, ReviewVerdict};
+use equiv_review::{ArgType, ReviewSpec, ReviewVerdict, review};
 use std::io::Write;
 
 fn tmp(name: &str, body: &str) -> std::path::PathBuf {
@@ -17,15 +17,29 @@ fn tmp(name: &str, body: &str) -> std::path::PathBuf {
 }
 
 fn spec(func: &str, args: Vec<ArgType>) -> ReviewSpec {
-    ReviewSpec { func: func.into(), args, n: 200, seed: 1, budget: equiv_review::DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+    ReviewSpec {
+        func: func.into(),
+        args,
+        n: 200,
+        seed: 1,
+        budget: equiv_review::DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    }
 }
 
 fn refused_naming(cand: &str, refr: &str, func: &str, args: Vec<ArgType>, name: &str) {
     let c = tmp(&format!("{func}_c"), cand);
     let r = tmp(&format!("{func}_r"), refr);
-    let v = review(&c, &r, &spec(func, args)).expect("no safety stop").verdict;
+    let v = review(&c, &r, &spec(func, args))
+        .expect("no safety stop")
+        .verdict;
     match v {
-        ReviewVerdict::Refused { reason } => assert!(reason.contains(name), "reason should name {name}: {reason}"),
+        ReviewVerdict::Refused { reason } => {
+            assert!(reason.contains(name), "reason should name {name}: {reason}")
+        }
         v => panic!("{func} reaches {name} and must be refused by name, got {v:?}"),
     }
 }
@@ -97,23 +111,61 @@ fn float_power_under_an_int_signature_is_refused() {
 // 2 ** 31 branch constant (the literal scan reads it from the source).
 #[test]
 fn exact_math_functions_and_int_power_stay_admitted() {
-    let c = tmp("gcd_c", "import math\n\ndef gcd(a, b):\n    return math.gcd(a, b)\n");
-    let r = tmp("gcd_r", "def gcd(a, b):\n    while b:\n        a, b = b, a % b\n    return abs(a)\n");
-    let v = review(&c, &r, &spec("gcd", vec![ArgType::Int, ArgType::Int])).expect("no safety stop").verdict;
-    assert!(matches!(v, ReviewVerdict::Equivalent { .. }), "gcd is exact and must be judged, got {v:?}");
+    let c = tmp(
+        "gcd_c",
+        "import math\n\ndef gcd(a, b):\n    return math.gcd(a, b)\n",
+    );
+    let r = tmp(
+        "gcd_r",
+        "def gcd(a, b):\n    while b:\n        a, b = b, a % b\n    return abs(a)\n",
+    );
+    let v = review(&c, &r, &spec("gcd", vec![ArgType::Int, ArgType::Int]))
+        .expect("no safety stop")
+        .verdict;
+    assert!(
+        matches!(v, ReviewVerdict::Equivalent { .. }),
+        "gcd is exact and must be judged, got {v:?}"
+    );
 
-    let c = tmp("isq_c", "import math\n\ndef q(n):\n    return math.isqrt(abs(n))\n");
-    let r = tmp("isq_r", "import math\n\ndef q(n):\n    return math.isqrt(abs(n)) + (1 if n == 777 else 0)\n");
-    let v = review(&c, &r, &spec("q", vec![ArgType::Int])).expect("no safety stop").verdict;
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "isqrt is exact and must be judged, got {v:?}");
+    let c = tmp(
+        "isq_c",
+        "import math\n\ndef q(n):\n    return math.isqrt(abs(n))\n",
+    );
+    let r = tmp(
+        "isq_r",
+        "import math\n\ndef q(n):\n    return math.isqrt(abs(n)) + (1 if n == 777 else 0)\n",
+    );
+    let v = review(&c, &r, &spec("q", vec![ArgType::Int]))
+        .expect("no safety stop")
+        .verdict;
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "isqrt is exact and must be judged, got {v:?}"
+    );
 
-    let c = tmp("fabs_c", "import math\n\ndef m(n):\n    return int(math.fabs(n))\n");
+    let c = tmp(
+        "fabs_c",
+        "import math\n\ndef m(n):\n    return int(math.fabs(n))\n",
+    );
     let r = tmp("fabs_r", "def m(n):\n    return abs(n)\n");
-    let v = review(&c, &r, &spec("m", vec![ArgType::Int])).expect("no safety stop").verdict;
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "fabs is exact; the 2^53 + 1 corner must still catch this, got {v:?}");
+    let v = review(&c, &r, &spec("m", vec![ArgType::Int]))
+        .expect("no safety stop")
+        .verdict;
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "fabs is exact; the 2^53 + 1 corner must still catch this, got {v:?}"
+    );
 
-    let c = tmp("pow_c", "def big(n):\n    return 1 if n >= 2 ** 31 else 0\n");
+    let c = tmp(
+        "pow_c",
+        "def big(n):\n    return 1 if n >= 2 ** 31 else 0\n",
+    );
     let r = tmp("pow_r", "def big(n):\n    return 0\n");
-    let v = review(&c, &r, &spec("big", vec![ArgType::Int])).expect("no safety stop").verdict;
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "int ** int is exact and must be judged, got {v:?}");
+    let v = review(&c, &r, &spec("big", vec![ArgType::Int]))
+        .expect("no safety stop")
+        .verdict;
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "int ** int is exact and must be judged, got {v:?}"
+    );
 }

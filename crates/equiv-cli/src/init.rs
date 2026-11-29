@@ -10,7 +10,7 @@
 //! and a file that needs no change is not rewritten, so a second run changes
 //! nothing. AGENTS.md is never written: the text for it is printed.
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use std::path::Path;
 
 const MCP_FILE: &str = ".mcp.json";
@@ -34,7 +34,11 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     match args {
         [agent] if agent == "claude-code" => {}
         [] => return Err("init: name the agent to configure; supported: claude-code".into()),
-        [agent] => return Err(format!("init: unknown agent `{agent}`; supported: claude-code")),
+        [agent] => {
+            return Err(format!(
+                "init: unknown agent `{agent}`; supported: claude-code"
+            ));
+        }
         [_, extra, ..] => return Err(format!("init: unexpected argument `{extra}`")),
     }
     // Plan both before writing either: a file that cannot be used stops the
@@ -43,7 +47,8 @@ pub fn run(args: &[String]) -> Result<u8, String> {
     for p in &plans {
         if let Some(content) = &p.content {
             if p.path == SETTINGS_FILE {
-                std::fs::create_dir_all(SETTINGS_DIR).map_err(|e| format!("{SETTINGS_DIR}: {e}"))?;
+                std::fs::create_dir_all(SETTINGS_DIR)
+                    .map_err(|e| format!("{SETTINGS_DIR}: {e}"))?;
             }
             std::fs::write(p.path, content).map_err(|e| format!("{}: {e}", p.path))?;
         }
@@ -57,7 +62,9 @@ pub fn run(args: &[String]) -> Result<u8, String> {
         println!("Nothing changed: no file was written.");
     }
     if !on_path("equiv") {
-        let exe = std::env::current_exe().map(|p| p.display().to_string()).unwrap_or_else(|_| "equiv".into());
+        let exe = std::env::current_exe()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| "equiv".into());
         println!(
             "\nwarning: `equiv` was not found on PATH. Claude Code starts `equiv mcp` and `equiv hook claude-code` \
              by name: put equiv on PATH, or replace `equiv` in both files with its full path ({exe})."
@@ -84,7 +91,9 @@ fn read_object(path: &str) -> Result<Option<Map<String, Value>>, String> {
     };
     match serde_json::from_str::<Value>(&text) {
         Ok(Value::Object(m)) => Ok(Some(m)),
-        Ok(_) => Err(format!("{path}: the top level is not a JSON object; nothing was written")),
+        Ok(_) => Err(format!(
+            "{path}: the top level is not a JSON object; nothing was written"
+        )),
         Err(e) => Err(format!(
             "{path} is not valid JSON ({e}); nothing was written. Fix the file and run `equiv init claude-code` again"
         )),
@@ -92,7 +101,8 @@ fn read_object(path: &str) -> Result<Option<Map<String, Value>>, String> {
 }
 
 fn pretty(root: Map<String, Value>) -> String {
-    let mut s = serde_json::to_string_pretty(&Value::Object(root)).expect("a JSON value serializes");
+    let mut s =
+        serde_json::to_string_pretty(&Value::Object(root)).expect("a JSON value serializes");
     s.push('\n');
     s
 }
@@ -103,14 +113,23 @@ fn plan_mcp() -> Result<Plan, String> {
     let mut root = existing.unwrap_or_default();
     let servers = root.entry("mcpServers").or_insert_with(|| json!({}));
     let Some(servers) = servers.as_object_mut() else {
-        return Err(format!("{MCP_FILE}: `mcpServers` is not an object; nothing was written"));
+        return Err(format!(
+            "{MCP_FILE}: `mcpServers` is not an object; nothing was written"
+        ));
     };
     match servers.get("equiv") {
         None => {}
         // Same command and arguments: already there, whatever else it carries
         // (`claude mcp add` also writes a type and an env).
-        Some(Value::Object(e)) if e.get("command") == Some(&json!("equiv")) && e.get("args") == Some(&json!(["mcp"])) => {
-            return Ok(Plan { path: MCP_FILE, content: None, said: format!("no change to {MCP_FILE}: the `equiv` MCP server is already there") });
+        Some(Value::Object(e))
+            if e.get("command") == Some(&json!("equiv"))
+                && e.get("args") == Some(&json!(["mcp"])) =>
+        {
+            return Ok(Plan {
+                path: MCP_FILE,
+                content: None,
+                said: format!("no change to {MCP_FILE}: the `equiv` MCP server is already there"),
+            });
         }
         Some(e @ Value::Object(_)) => {
             return Ok(Plan {
@@ -122,15 +141,25 @@ fn plan_mcp() -> Result<Plan, String> {
                 ),
             });
         }
-        Some(_) => return Err(format!("{MCP_FILE}: `mcpServers.equiv` is not an object; nothing was written")),
+        Some(_) => {
+            return Err(format!(
+                "{MCP_FILE}: `mcpServers.equiv` is not an object; nothing was written"
+            ));
+        }
     }
     servers.insert("equiv".into(), json!({"command": "equiv", "args": ["mcp"]}));
     let said = if existed {
-        format!("changed {MCP_FILE}: added the `equiv` MCP server (equiv mcp); every other key kept")
+        format!(
+            "changed {MCP_FILE}: added the `equiv` MCP server (equiv mcp); every other key kept"
+        )
     } else {
         format!("created {MCP_FILE} with the `equiv` MCP server (equiv mcp)")
     };
-    Ok(Plan { path: MCP_FILE, content: Some(pretty(root)), said })
+    Ok(Plan {
+        path: MCP_FILE,
+        content: Some(pretty(root)),
+        said,
+    })
 }
 
 /// A command that runs this hook: `equiv hook claude-code`, or the same with
@@ -143,7 +172,12 @@ fn is_our_hook(command: &str) -> bool {
 
 fn has_our_hook(v: &Value) -> bool {
     match v {
-        Value::Object(m) => m.get("command").and_then(Value::as_str).is_some_and(is_our_hook) || m.values().any(has_our_hook),
+        Value::Object(m) => {
+            m.get("command")
+                .and_then(Value::as_str)
+                .is_some_and(is_our_hook)
+                || m.values().any(has_our_hook)
+        }
         Value::Array(a) => a.iter().any(has_our_hook),
         _ => false,
     }
@@ -155,17 +189,23 @@ fn plan_settings() -> Result<Plan, String> {
     let mut root = existing.unwrap_or_default();
     let hooks = root.entry("hooks").or_insert_with(|| json!({}));
     let Some(hooks) = hooks.as_object_mut() else {
-        return Err(format!("{SETTINGS_FILE}: `hooks` is not an object; nothing was written"));
+        return Err(format!(
+            "{SETTINGS_FILE}: `hooks` is not an object; nothing was written"
+        ));
     };
     let post = hooks.entry("PostToolUse").or_insert_with(|| json!([]));
     let Some(post) = post.as_array_mut() else {
-        return Err(format!("{SETTINGS_FILE}: `hooks.PostToolUse` is not an array; nothing was written"));
+        return Err(format!(
+            "{SETTINGS_FILE}: `hooks.PostToolUse` is not an array; nothing was written"
+        ));
     };
     if post.iter().any(has_our_hook) {
         return Ok(Plan {
             path: SETTINGS_FILE,
             content: None,
-            said: format!("no change to {SETTINGS_FILE}: the PostToolUse hook `{HOOK_COMMAND}` is already there"),
+            said: format!(
+                "no change to {SETTINGS_FILE}: the PostToolUse hook `{HOOK_COMMAND}` is already there"
+            ),
         });
     }
     post.push(json!({
@@ -173,24 +213,40 @@ fn plan_settings() -> Result<Plan, String> {
         "hooks": [{"type": "command", "command": HOOK_COMMAND, "timeout": 300}]
     }));
     let said = if existed {
-        format!("changed {SETTINGS_FILE}: added the PostToolUse hook `{HOOK_COMMAND}`; every other key kept")
+        format!(
+            "changed {SETTINGS_FILE}: added the PostToolUse hook `{HOOK_COMMAND}`; every other key kept"
+        )
     } else {
         format!("created {SETTINGS_FILE} with the PostToolUse hook `{HOOK_COMMAND}`")
     };
-    Ok(Plan { path: SETTINGS_FILE, content: Some(pretty(root)), said })
+    Ok(Plan {
+        path: SETTINGS_FILE,
+        content: Some(pretty(root)),
+        said,
+    })
 }
 
 /// Is there an executable `name` in a PATH directory?
 fn on_path(name: &str) -> bool {
-    let Some(path) = std::env::var_os("PATH") else { return false };
-    let file = if cfg!(windows) { format!("{name}.exe") } else { name.to_string() };
-    std::env::split_paths(&path).filter(|d| !d.as_os_str().is_empty()).any(|d| is_executable(&d.join(&file)))
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let file = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    };
+    std::env::split_paths(&path)
+        .filter(|d| !d.as_os_str().is_empty())
+        .any(|d| is_executable(&d.join(&file)))
 }
 
 #[cfg(unix)]
 fn is_executable(p: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(p).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
+    std::fs::metadata(p)
+        .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
 }
 
 #[cfg(not(unix))]

@@ -24,7 +24,9 @@ fn hex(bytes: &[u8]) -> String {
 /// Receipt text is attacker-controlled once receipts travel: keep it on one
 /// line and free of terminal control characters.
 fn clean(s: &str) -> String {
-    s.chars().map(|c| if c.is_control() { '?' } else { c }).collect()
+    s.chars()
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
 }
 
 fn digest(v: &Value) -> Result<&[u8], String> {
@@ -63,7 +65,8 @@ pub fn decode(bytes: &[u8]) -> Result<View, String> {
         Some(_) => return Err("unknown receipt version".into()),
         None => return Err("the payload has no receipt version".into()),
     }
-    let is_review = matches!(get(5), Some(Value::Array(a)) if matches!(a.first(), Some(Value::Text(_))));
+    let is_review =
+        matches!(get(5), Some(Value::Array(a)) if matches!(a.first(), Some(Value::Text(_))));
     if is_review {
         review(&keys, &get)
     } else {
@@ -82,7 +85,9 @@ fn review<'a>(keys: &[u64], get: &impl Fn(u64) -> Option<&'a Value>) -> Result<V
     let refr = digest(f(2)?)?;
     digest(f(3)?)?;
     let checker = array(f(5)?)?;
-    let [name, version] = checker else { return Err("the checker field is malformed".into()) };
+    let [name, version] = checker else {
+        return Err("the checker field is malformed".into());
+    };
     if text(name)? != "equiv-review" {
         return Err("the checker is not equiv-review".into());
     }
@@ -98,16 +103,30 @@ fn review<'a>(keys: &[u64], get: &impl Fn(u64) -> Option<&'a Value>) -> Result<V
     for i in inputs {
         uint(i)?;
     }
-    let given = if inputs.len() == 6 { uint(&inputs[5])? } else { 0 };
+    let given = if inputs.len() == 6 {
+        uint(&inputs[5])?
+    } else {
+        0
+    };
     let exceptions = uint(f(10)?)?;
     let tier = text(f(11)?)?;
     let v = array(f(4)?)?;
     let verdict = match v {
         [Value::Uint(0), n, nj] => {
             let (n, nj) = (uint(n)?, uint(nj)?);
-            let nj = if nj == 0 { String::new() } else { format!("; {nj} large inputs not judged") };
-            let what = if given > 0 { "given inputs (supplied by the caller, none generated)".to_string() } else { format!("judged inputs (seed {seed})") };
-            format!("EQUIVALENT: agreed on all {n} {what}{nj}; {exceptions} of them raised on both sides")
+            let nj = if nj == 0 {
+                String::new()
+            } else {
+                format!("; {nj} large inputs not judged")
+            };
+            let what = if given > 0 {
+                "given inputs (supplied by the caller, none generated)".to_string()
+            } else {
+                format!("judged inputs (seed {seed})")
+            };
+            format!(
+                "EQUIVALENT: agreed on all {n} {what}{nj}; {exceptions} of them raised on both sides"
+            )
         }
         [Value::Uint(1), input, c, r, judged, disagreeing, stopped] => {
             text(stopped)?;
@@ -165,15 +184,26 @@ fn wasm<'a>(keys: &[u64], get: &impl Fn(u64) -> Option<&'a Value>) -> Result<Vie
     for i in array(f(5)?)? {
         uint(i)?;
     }
-    let [unroll, steps] = array(f(6)?)? else { return Err("the budgets are malformed".into()) };
+    let [unroll, steps] = array(f(6)?)? else {
+        return Err("the budgets are malformed".into());
+    };
     let (unroll, steps) = (uint(unroll)?, uint(steps)?);
-    let [name, version] = array(f(7)?)? else { return Err("the checker field is malformed".into()) };
+    let [name, version] = array(f(7)?)? else {
+        return Err("the checker field is malformed".into());
+    };
     let verdict = match array(f(4)?)? {
         [Value::Uint(0), k, s] => {
-            format!("no violation exists within the bound (unroll {}, {} solver steps)", uint(k)?, uint(s)?)
+            format!(
+                "no violation exists within the bound (unroll {}, {} solver steps)",
+                uint(k)?,
+                uint(s)?
+            )
         }
         [Value::Uint(1), args, trap] => {
-            let args: Vec<String> = array(args)?.iter().map(|a| uint(a).map(|n| n.to_string())).collect::<Result<_, _>>()?;
+            let args: Vec<String> = array(args)?
+                .iter()
+                .map(|a| uint(a).map(|n| n.to_string()))
+                .collect::<Result<_, _>>()?;
             let trap = match uint(trap)? {
                 0 => "",
                 1 => " (a trap the contract does not allow)",
@@ -181,8 +211,14 @@ fn wasm<'a>(keys: &[u64], get: &impl Fn(u64) -> Option<&'a Value>) -> Result<Vie
             };
             format!("COUNTEREXAMPLE at arguments [{}]{trap}", args.join(", "))
         }
-        [Value::Uint(2), n, seed] => format!("tested on {} cases (seed {}), no violation found", uint(n)?, uint(seed)?),
-        [Value::Uint(3), code] if uint(code)? <= 6 => format!("UNKNOWN (could not check), reason code {}", uint(code)?),
+        [Value::Uint(2), n, seed] => format!(
+            "tested on {} cases (seed {}), no violation found",
+            uint(n)?,
+            uint(seed)?
+        ),
+        [Value::Uint(3), code] if uint(code)? <= 6 => {
+            format!("UNKNOWN (could not check), reason code {}", uint(code)?)
+        }
         _ => return Err("the verdict is malformed".into()),
     };
     Ok(View {

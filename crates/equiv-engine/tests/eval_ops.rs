@@ -3,7 +3,7 @@
 //! error exactly where WASM traps.
 
 use equiv_core::ast::{BvOp, Expr, ValType};
-use equiv_engine::eval::{eval, CVal, Env, EvalError};
+use equiv_engine::eval::{CVal, Env, EvalError, eval};
 
 const OPS: [(BvOp, &str); 13] = [
     (BvOp::Add, "add"),
@@ -24,13 +24,34 @@ const OPS: [(BvOp, &str); 13] = [
 fn edges(bits: u32) -> Vec<u64> {
     let mask = if bits == 64 { u64::MAX } else { 0xffff_ffff };
     let min = 1u64 << (bits - 1);
-    let mut v = vec![0, 1, 2, 3, 7, 31, 32, 33, 63, 64, 65, min - 1, min, min + 1, mask, mask - 1];
+    let mut v = vec![
+        0,
+        1,
+        2,
+        3,
+        7,
+        31,
+        32,
+        33,
+        63,
+        64,
+        65,
+        min - 1,
+        min,
+        min + 1,
+        mask,
+        mask - 1,
+    ];
     v.iter_mut().for_each(|x| *x &= mask);
     v
 }
 
 fn contract_side(op: BvOp, bits: u32, a: u64, b: u64) -> Result<u64, EvalError> {
-    let ty = if bits == 64 { ValType::I64 } else { ValType::I32 };
+    let ty = if bits == 64 {
+        ValType::I64
+    } else {
+        ValType::I32
+    };
     let args = [a, b];
     let types = [ty, ty];
     let env = Env {
@@ -61,9 +82,19 @@ fn wasm_side(name: &str, bits: u32, a: u64, b: u64) -> Option<u64> {
     let module = wasmi::Module::new(&engine, &bytes[..]).unwrap();
     let mut store = wasmi::Store::new(&engine, ());
     let linker: wasmi::Linker<()> = wasmi::Linker::new(&engine);
-    let inst = linker.instantiate(&mut store, &module).unwrap().start(&mut store).unwrap();
+    let inst = linker
+        .instantiate(&mut store, &module)
+        .unwrap()
+        .start(&mut store)
+        .unwrap();
     let f = inst.get_func(&store, "f").unwrap();
-    let v = |x: u64| if bits == 64 { wasmi::Value::I64(x as i64) } else { wasmi::Value::I32(x as u32 as i32) };
+    let v = |x: u64| {
+        if bits == 64 {
+            wasmi::Value::I64(x as i64)
+        } else {
+            wasmi::Value::I32(x as u32 as i32)
+        }
+    };
     let mut out = [wasmi::Value::I32(0)];
     f.call(&mut store, &[v(a), v(b)], &mut out).ok()?;
     Some(match out[0] {
@@ -84,7 +115,9 @@ fn bv_ops_agree_with_wasm_on_boundary_operands() {
                     match (&ours, theirs) {
                         (Ok(x), Some(y)) if *x == y => {}
                         (Err(_), None) => {}
-                        _ => panic!("i{bits}.{name}({a:#x}, {b:#x}): evaluator {ours:?}, wasm {theirs:?}"),
+                        _ => panic!(
+                            "i{bits}.{name}({a:#x}, {b:#x}): evaluator {ours:?}, wasm {theirs:?}"
+                        ),
                     }
                 }
             }
@@ -94,16 +127,31 @@ fn bv_ops_agree_with_wasm_on_boundary_operands() {
 
 #[test]
 fn rem_s_of_min_by_minus_one_is_zero() {
-    assert_eq!(contract_side(BvOp::RemS, 32, 0x8000_0000, 0xffff_ffff), Ok(0));
+    assert_eq!(
+        contract_side(BvOp::RemS, 32, 0x8000_0000, 0xffff_ffff),
+        Ok(0)
+    );
     assert_eq!(contract_side(BvOp::RemS, 64, 1 << 63, u64::MAX), Ok(0));
 }
 
 #[test]
 fn div_s_of_min_by_minus_one_is_an_overflow_not_a_zero_divisor() {
-    assert_eq!(contract_side(BvOp::DivS, 32, 0x8000_0000, 0xffff_ffff), Err(EvalError::Overflow));
-    assert_eq!(contract_side(BvOp::DivS, 64, 1 << 63, u64::MAX), Err(EvalError::Overflow));
-    assert_eq!(contract_side(BvOp::DivS, 32, 5, 0), Err(EvalError::DivByZero));
-    assert_eq!(contract_side(BvOp::RemS, 64, 5, 0), Err(EvalError::DivByZero));
+    assert_eq!(
+        contract_side(BvOp::DivS, 32, 0x8000_0000, 0xffff_ffff),
+        Err(EvalError::Overflow)
+    );
+    assert_eq!(
+        contract_side(BvOp::DivS, 64, 1 << 63, u64::MAX),
+        Err(EvalError::Overflow)
+    );
+    assert_eq!(
+        contract_side(BvOp::DivS, 32, 5, 0),
+        Err(EvalError::DivByZero)
+    );
+    assert_eq!(
+        contract_side(BvOp::RemS, 64, 5, 0),
+        Err(EvalError::DivByZero)
+    );
 }
 
 /// The solver's shifts take the amount modulo the width, as WASM and the
@@ -127,7 +175,9 @@ fn solver_shifts_take_the_amount_modulo_the_width() {
                     equiv_core::parse_contract(&src).unwrap()
                 };
                 let cfg = equiv_engine::DiffConfig::default();
-                let wrong = equiv_engine::check(&wasm, &contract(&format!("(eq result ({c} 0))")), &cfg).verdict;
+                let wrong =
+                    equiv_engine::check(&wasm, &contract(&format!("(eq result ({c} 0))")), &cfg)
+                        .verdict;
                 assert!(
                     matches!(wrong, Verdict::Counterexample { trap: false, .. }),
                     "{t}.{op} by {amount}: {wrong:?}"
@@ -135,11 +185,17 @@ fn solver_shifts_take_the_amount_modulo_the_width() {
                 let right = format!("(eq result ({op} $x ({c} {})))", amount % bits);
                 let ok = equiv_engine::check(&wasm, &contract(&right), &cfg).verdict;
                 #[cfg(feature = "uncertified-proofs")]
-                assert!(matches!(ok, Verdict::Proved(_)), "{t}.{op} by {amount}: {ok:?}");
+                assert!(
+                    matches!(ok, Verdict::Proved(_)),
+                    "{t}.{op} by {amount}: {ok:?}"
+                );
                 // Without the feature the solver's UNSAT is not reported and
                 // sampling cannot hit the one permitted amount.
                 #[cfg(not(feature = "uncertified-proofs"))]
-                assert!(matches!(ok, Verdict::Unknown(_) | Verdict::TestedN { .. }), "{t}.{op} by {amount}: {ok:?}");
+                assert!(
+                    matches!(ok, Verdict::Unknown(_) | Verdict::TestedN { .. }),
+                    "{t}.{op} by {amount}: {ok:?}"
+                );
             }
         }
     }

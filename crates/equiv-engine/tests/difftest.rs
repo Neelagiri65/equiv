@@ -5,7 +5,7 @@
 
 use equiv_core::parse_contract;
 use equiv_core::verdict::Verdict;
-use equiv_engine::{check, DiffConfig};
+use equiv_engine::{DiffConfig, check};
 
 fn wasm(wat_src: &str) -> Vec<u8> {
     wat::parse_str(wat_src).expect("fixture WAT must assemble")
@@ -164,7 +164,11 @@ fn ac1_pipeline_determinism() {
 
     let b1 = check(&wasm(ADD_BUGGY), &c, &DiffConfig::default());
     let b2 = check(&wasm(ADD_BUGGY), &c, &DiffConfig::default());
-    assert_eq!(b1.to_bytes(), b2.to_bytes(), "counterexamples must be reproducible");
+    assert_eq!(
+        b1.to_bytes(),
+        b2.to_bytes(),
+        "counterexamples must be reproducible"
+    );
 }
 
 /// AC-7 (difftest slice): shrinking the case budget can only weaken the

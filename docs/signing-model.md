@@ -143,3 +143,18 @@ That requires the keyless OIDC path, which is the planned v1 and which the
 current envelope is forward compatible with. The honest framing, provenance not
 correctness and self-attestation not third-party trust, must travel with the
 feature so it is never oversold.
+
+## Release binaries
+
+This section is about the `equiv` program itself, not about receipts. From the first release after 30 Nov 2026, each
+release carries two extra things, made by cargo-dist in `.github/workflows/release.yml`:
+
+- **Build provenance.** Each archive has a GitHub artifact attestation: a Sigstore-signed statement of which commit
+  and which workflow run built it. Check a downloaded archive with
+  `gh attestation verify <archive> --repo Neelagiri65/equiv`. Releases up to v0.33.0 have none.
+- **A bill of materials.** A CycloneDX file (`.cdx.xml`) lists every Rust crate compiled into the binary, with its
+  version and licence.
+
+What the CI checks before a release: `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo deny check` (no
+crate with a published security advisory, no yanked crate, no unmaintained direct dependency, permissive licences only, crates from crates.io only; the
+policy is `deny.toml`). An attestation says where a binary was built. It does not say the code is correct.

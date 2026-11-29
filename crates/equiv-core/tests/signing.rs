@@ -1,5 +1,5 @@
 //! ed25519 receipt signing: roundtrip, tamper-detection, determinism.
-use equiv_core::sign::{verify, SignedReceipt, SigningKey};
+use equiv_core::sign::{SignedReceipt, SigningKey, verify};
 use equiv_core::verdict::{Receipt, UnknownReason, Verdict};
 
 fn sample_receipt() -> Receipt {
@@ -61,7 +61,11 @@ fn signing_is_deterministic() {
     let msg = sample_receipt().to_bytes();
     let s1 = SignedReceipt::sign(msg.clone(), &k1);
     let s2 = SignedReceipt::sign(msg, &k2);
-    assert_eq!(s1.to_bytes(), s2.to_bytes(), "signed receipts must be reproducible");
+    assert_eq!(
+        s1.to_bytes(),
+        s2.to_bytes(),
+        "signed receipts must be reproducible"
+    );
     assert_eq!(s1.receipt_id(), s2.receipt_id());
 }
 
@@ -82,8 +86,16 @@ fn receipt_id_is_sha256_of_unsigned_receipt_bytes() {
     let expected: [u8; 32] = Sha256::digest(&bytes).into();
 
     let signed = SignedReceipt::sign(bytes.clone(), &SigningKey::from_seed(&[7u8; 32]));
-    assert_eq!(signed.receipt_id(), expected, "receipt_id must be SHA-256(receipt bytes)");
-    assert_ne!(signed.receipt_id(), [0u8; 32], "receipt_id must not be all-zero");
+    assert_eq!(
+        signed.receipt_id(),
+        expected,
+        "receipt_id must be SHA-256(receipt bytes)"
+    );
+    assert_ne!(
+        signed.receipt_id(),
+        [0u8; 32],
+        "receipt_id must not be all-zero"
+    );
 
     // Same receipt bytes, different key: id unchanged (covers receipt, not sig/pubkey).
     let other_key = SignedReceipt::sign(bytes, &SigningKey::from_seed(&[8u8; 32]));
@@ -108,7 +120,9 @@ fn an_envelope_without_the_version_key_is_rejected() {
     use equiv_core::cbor::{self, Value};
     let key = SigningKey::from_seed(&[7u8; 32]);
     let signed = SignedReceipt::sign(sample_receipt().to_bytes(), &key);
-    let Value::Map(entries) = cbor::from_bytes(&signed.to_bytes()).unwrap() else { panic!("envelope is a map") };
+    let Value::Map(entries) = cbor::from_bytes(&signed.to_bytes()).unwrap() else {
+        panic!("envelope is a map")
+    };
     let without: Vec<(u64, Value)> = entries.into_iter().filter(|(k, _)| *k != 0).collect();
     assert_eq!(without.len(), 3);
     assert!(SignedReceipt::from_bytes(&cbor::to_bytes(&Value::Map(without))).is_err());

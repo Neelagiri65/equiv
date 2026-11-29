@@ -6,7 +6,9 @@
 //! thin) and the mode is bound into the spec hash. Unhinted receipts keep
 //! their bytes: the goldens in budget/floats/objects/tuples are not touched.
 //! Written before the change (holdout).
-use equiv_review::{provenance_note, review, thin_note, ArgType, ReviewSpec, ReviewVerdict, DEFAULT_BUDGET};
+use equiv_review::{
+    ArgType, DEFAULT_BUDGET, ReviewSpec, ReviewVerdict, provenance_note, review, thin_note,
+};
 use std::io::Write;
 
 fn tmp(name: &str, body: &str) -> std::path::PathBuf {
@@ -17,7 +19,17 @@ fn tmp(name: &str, body: &str) -> std::path::PathBuf {
 }
 
 fn spec(args: Vec<ArgType>, same_host: bool, hinted: bool) -> ReviewSpec {
-    ReviewSpec { func: "f".into(), args, n: 300, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host, hinted }
+    ReviewSpec {
+        func: "f".into(),
+        args,
+        n: 300,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host,
+        hinted,
+    }
 }
 
 // Only the literal '#fff' (scanned from the source) reaches a returned value.
@@ -32,22 +44,44 @@ fn hinted_is_named_in_the_tier_and_bound_into_the_receipt() {
     let r = tmp("r.py", "def f(x):\n    return x * 2\n");
     let plain = review(&c, &r, &spec(vec![ArgType::Int], false, false)).expect("no safety stop");
     let hinted = review(&c, &r, &spec(vec![ArgType::Int], false, true)).expect("no safety stop");
-    assert!(matches!(hinted.verdict, ReviewVerdict::Equivalent { .. }), "{:?}", hinted.verdict);
-    assert_eq!(plain.verdict, hinted.verdict, "the label changes, never the verdict");
+    assert!(
+        matches!(hinted.verdict, ReviewVerdict::Equivalent { .. }),
+        "{:?}",
+        hinted.verdict
+    );
+    assert_eq!(
+        plain.verdict, hinted.verdict,
+        "the label changes, never the verdict"
+    );
     assert_eq!(plain.tier, "tested");
     assert_eq!(hinted.tier, "tested-hinted");
-    assert_ne!(plain.spec_sha256, hinted.spec_sha256, "the mode is bound into the spec hash");
+    assert_ne!(
+        plain.spec_sha256, hinted.spec_sha256,
+        "the mode is bound into the spec hash"
+    );
     assert_ne!(plain.sha256(), hinted.sha256());
-    assert!(provenance_note(&hinted).ends_with("tier tested-hinted"), "{}", provenance_note(&hinted));
+    assert!(
+        provenance_note(&hinted).ends_with("tier tested-hinted"),
+        "{}",
+        provenance_note(&hinted)
+    );
     let again = review(&c, &r, &spec(vec![ArgType::Int], false, true)).expect("no safety stop");
-    assert_eq!(again.sha256(), hinted.sha256(), "a hinted receipt is reproducible");
+    assert_eq!(
+        again.sha256(),
+        hinted.sha256(),
+        "a hinted receipt is reproducible"
+    );
 }
 
 #[test]
 fn hinted_comes_after_the_base_and_before_thin() {
     let p = tmp("thin.py", THIN);
     let thin = review(&p, &p, &spec(vec![ArgType::Str], false, true)).expect("no safety stop");
-    assert!(thin_note(&thin).is_some(), "fixture must be thin: {:?}", thin.verdict);
+    assert!(
+        thin_note(&thin).is_some(),
+        "fixture must be thin: {:?}",
+        thin.verdict
+    );
     assert_eq!(thin.tier, "tested-hinted-thin");
     let thin_sh = review(&p, &p, &spec(vec![ArgType::Str], true, true)).expect("no safety stop");
     assert_eq!(thin_sh.tier, "tested-same-host-hinted-thin");
@@ -58,7 +92,15 @@ fn same_host_is_still_said_loudly_when_hinted() {
     let c = tmp("o_c.py", OPAQUE);
     let r = tmp("o_r.py", PLAIN);
     let rec = review(&c, &r, &spec(vec![ArgType::Float], true, true)).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Equivalent { .. }), "{:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Equivalent { .. }),
+        "{:?}",
+        rec.verdict
+    );
     assert_eq!(rec.tier, "tested-same-host-hinted");
-    assert!(provenance_note(&rec).contains("SAME HOST ONLY"), "{}", provenance_note(&rec));
+    assert!(
+        provenance_note(&rec).contains("SAME HOST ONLY"),
+        "{}",
+        provenance_note(&rec)
+    );
 }

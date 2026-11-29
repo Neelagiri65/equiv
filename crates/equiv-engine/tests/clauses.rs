@@ -2,10 +2,10 @@
 //! check says it could not be: frame against an oddly-named or hidden
 //! memory, `refines`, declared signature, trap reporting, sampling coverage.
 
+use equiv_core::UnknownReason;
 use equiv_core::parse_contract;
 use equiv_core::verdict::Verdict;
-use equiv_core::UnknownReason;
-use equiv_engine::{check, check_explained, DiffConfig};
+use equiv_engine::{DiffConfig, check, check_explained};
 
 fn wasm(src: &str) -> Vec<u8> {
     wat::parse_str(src).expect("fixture WAT must assemble")
@@ -15,7 +15,10 @@ fn run(module: &str, contract: &str) -> (Verdict, Option<String>) {
     let c = parse_contract(contract).unwrap();
     let out = check_explained(&wasm(module), &c, &DiffConfig::default());
     // The plain entry point must agree, byte for byte.
-    assert_eq!(check(&wasm(module), &c, &DiffConfig::default()).to_bytes(), out.receipt.to_bytes());
+    assert_eq!(
+        check(&wasm(module), &c, &DiffConfig::default()).to_bytes(),
+        out.receipt.to_bytes()
+    );
     (out.receipt.verdict, out.note)
 }
 
@@ -63,7 +66,10 @@ fn pure_function_beside_an_unexported_memory_is_still_tested() {
     let c = r#"(contract eqc/0 (target (func "f" (param $x i32) (result i32)))
       (pre (c32 1)) (post (eq result (add $x (c32 1)))) (frame))"#;
     let (v, _) = run(m, c);
-    assert!(matches!(v, Verdict::TestedN { .. } | Verdict::Proved(_)), "got {v:?}");
+    assert!(
+        matches!(v, Verdict::TestedN { .. } | Verdict::Proved(_)),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -73,14 +79,18 @@ fn permitted_write_through_renamed_memory_passes() {
     let c = r#"(contract eqc/0 (target (func "f" (param $x i32)))
       (pre (c32 1)) (post (eq (byte new (c32 0)) (c32 255))) (frame (range (c32 0) (c32 1))))"#;
     let (v, _) = run(m, c);
-    assert!(matches!(v, Verdict::TestedN { n_cases: 64, .. }), "got {v:?}");
+    assert!(
+        matches!(v, Verdict::TestedN { n_cases: 64, .. }),
+        "got {v:?}"
+    );
 }
 
 // ---------- refines ----------
 
 #[test]
 fn refines_without_a_reference_is_could_not_check() {
-    let m = r#"(module (func (export "f") (param i32) (result i32) local.get 0 i32.const 1 i32.add))"#;
+    let m =
+        r#"(module (func (export "f") (param i32) (result i32) local.get 0 i32.const 1 i32.add))"#;
     let c = format!(
         r#"(contract eqc/0 (target (func "f" (param $x i32) (result i32)))
           (pre (c32 1)) (post (c32 1)) (frame)
@@ -98,7 +108,11 @@ fn refines_without_a_reference_is_could_not_check() {
 
 fn mismatch(module: &str, contract: &str, expect_in_note: &str) {
     let (v, note) = run(module, contract);
-    assert_eq!(v, Verdict::Unknown(UnknownReason::IllFormedExpr), "{contract}");
+    assert_eq!(
+        v,
+        Verdict::Unknown(UnknownReason::IllFormedExpr),
+        "{contract}"
+    );
     let note = note.unwrap();
     assert!(note.contains(expect_in_note), "note was: {note}");
 }
@@ -116,7 +130,8 @@ fn declared_result_type_must_match_the_export() {
 
 #[test]
 fn declared_param_types_and_counts_must_match_the_export() {
-    let inc = r#"(module (func (export "f") (param i32) (result i32) local.get 0 i32.const 1 i32.add))"#;
+    let inc =
+        r#"(module (func (export "f") (param i32) (result i32) local.get 0 i32.const 1 i32.add))"#;
     // Was reported as a trap counterexample.
     mismatch(
         inc,
@@ -137,7 +152,8 @@ fn declared_param_types_and_counts_must_match_the_export() {
 
 #[test]
 fn signature_of_a_reexported_import_is_compared_too() {
-    let m = r#"(module (import "env" "g" (func $g (param i64) (result i64))) (export "f" (func $g)))"#;
+    let m =
+        r#"(module (import "env" "g" (func $g (param i64) (result i64))) (export "f" (func $g)))"#;
     mismatch(
         m,
         r#"(contract eqc/0 (target (func "f" (param $x i32) (result i32))) (pre (c32 1)) (post (c32 1)) (frame))"#,
@@ -164,7 +180,13 @@ fn solver_found_trap_is_flagged_as_a_trap() {
     let c = r#"(contract eqc/0 (target (func "f" (param $x i32) (result i32)))
       (pre (c32 1)) (post (c32 1)) (frame))"#;
     let (v, _) = run(TRAP_AT_5, c);
-    assert_eq!(v, Verdict::Counterexample { args: vec![5], trap: true });
+    assert_eq!(
+        v,
+        Verdict::Counterexample {
+            args: vec![5],
+            trap: true
+        }
+    );
 }
 
 #[test]
@@ -172,7 +194,10 @@ fn solver_found_wrong_value_is_not_flagged_as_a_trap() {
     let c = r#"(contract eqc/0 (target (func "f" (param $x i32) (result i32)))
       (pre (ne $x (c32 5))) (post (eq result (add $x (c32 1)))) (frame))"#;
     let (v, _) = run(TRAP_AT_5, c);
-    assert!(matches!(v, Verdict::Counterexample { trap: false, .. }), "got {v:?}");
+    assert!(
+        matches!(v, Verdict::Counterexample { trap: false, .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -184,8 +209,14 @@ fn sampled_trap_and_sampled_wrong_value_are_told_apart() {
         (func (export "f") (param i32) (result i32) i32.const 0 i32.load drop i32.const 7))"#;
     let c = r#"(contract eqc/0 (target (func "f" (param $x i32) (result i32)))
       (pre (c32 1)) (post (eq result (c32 8))) (frame))"#;
-    assert!(matches!(run(traps, c).0, Verdict::Counterexample { trap: true, .. }));
-    assert!(matches!(run(wrong, c).0, Verdict::Counterexample { trap: false, .. }));
+    assert!(matches!(
+        run(traps, c).0,
+        Verdict::Counterexample { trap: true, .. }
+    ));
+    assert!(matches!(
+        run(wrong, c).0,
+        Verdict::Counterexample { trap: false, .. }
+    ));
 }
 
 // ---------- sampling ----------
@@ -196,7 +227,11 @@ const VIA_MEMORY: &str = r#"(module (memory (export "m") 1)
       i32.const 0 local.get 0 i32.store i32.const 0 i32.load))"#;
 
 fn diff(module: &str, contract: &str, cfg: &DiffConfig) -> (Verdict, Option<String>) {
-    equiv_engine::difftest::difftest_explained(&wasm(module), &parse_contract(contract).unwrap(), cfg)
+    equiv_engine::difftest::difftest_explained(
+        &wasm(module),
+        &parse_contract(contract).unwrap(),
+        cfg,
+    )
 }
 
 #[test]
@@ -209,19 +244,39 @@ fn every_boundary_value_is_tried() {
               (pre (c32 1)) (post (and (eq result $x) (ne $x (c32 {bad})))) (frame (range (c32 0) (c32 4))))"#
         );
         let (v, _) = diff(VIA_MEMORY, &c, &DiffConfig::default());
-        let want = u64::from_str_radix(bad.trim_start_matches("0x"), if bad.starts_with("0x") { 16 } else { 10 }).unwrap();
-        assert_eq!(v, Verdict::Counterexample { args: vec![want], trap: false }, "boundary {bad}");
+        let want = u64::from_str_radix(
+            bad.trim_start_matches("0x"),
+            if bad.starts_with("0x") { 16 } else { 10 },
+        )
+        .unwrap();
+        assert_eq!(
+            v,
+            Verdict::Counterexample {
+                args: vec![want],
+                trap: false
+            },
+            "boundary {bad}"
+        );
     }
     let m64 = r#"(module (memory (export "m") 1)
         (func (export "f") (param i64) (result i64)
           i32.const 0 local.get 0 i64.store i32.const 0 i64.load))"#;
-    for bad in ["0", "1", "0xffffffffffffffff", "0x8000000000000000", "0x7fffffffffffffff"] {
+    for bad in [
+        "0",
+        "1",
+        "0xffffffffffffffff",
+        "0x8000000000000000",
+        "0x7fffffffffffffff",
+    ] {
         let c = format!(
             r#"(contract eqc/0 (target (func "f" (param $x i64) (result i64)))
               (pre (c32 1)) (post (and (eq result $x) (ne $x (c64 {bad})))) (frame (range (c32 0) (c32 8))))"#
         );
         let (v, _) = diff(m64, &c, &DiffConfig::default());
-        assert!(matches!(v, Verdict::Counterexample { trap: false, .. }), "boundary {bad}: {v:?}");
+        assert!(
+            matches!(v, Verdict::Counterexample { trap: false, .. }),
+            "boundary {bad}: {v:?}"
+        );
     }
 }
 
@@ -236,7 +291,13 @@ fn boundary_pairs_are_tried_for_two_parameters() {
       (post (not (and (eq $a (c32 0x80000000)) (eq $b (c32 0xffffffff)))))
       (frame (range (c32 0) (c32 4))))"#;
     let (v, _) = diff(m, c, &DiffConfig::default());
-    assert_eq!(v, Verdict::Counterexample { args: vec![0x8000_0000, 0xffff_ffff], trap: false });
+    assert_eq!(
+        v,
+        Verdict::Counterexample {
+            args: vec![0x8000_0000, 0xffff_ffff],
+            trap: false
+        }
+    );
 }
 
 #[test]
@@ -249,9 +310,15 @@ fn inputs_without_a_memory_are_not_mostly_zero() {
     // of full-width values.
     let c = r#"(contract eqc/0 (target (func "f" (param $x i32) (result i32)))
       (pre (gt_u $x (c32 255))) (post (eq result $x)) (frame))"#;
-    let cfg = DiffConfig { max_attempts: 200, ..DiffConfig::default() };
+    let cfg = DiffConfig {
+        max_attempts: 200,
+        ..DiffConfig::default()
+    };
     let (v, note) = diff(m, c, &cfg);
-    assert!(matches!(v, Verdict::TestedN { n_cases: 64, .. }), "got {v:?} {note:?}");
+    assert!(
+        matches!(v, Verdict::TestedN { n_cases: 64, .. }),
+        "got {v:?} {note:?}"
+    );
 }
 
 #[test]
@@ -265,7 +332,10 @@ fn aligned_and_odd_offsets_are_both_sampled() {
               (post (eq result $x)) (frame (range (c32 0) (c32 4))))"#
         );
         let (v, note) = diff(VIA_MEMORY, &c, &DiffConfig::default());
-        assert!(matches!(v, Verdict::TestedN { n_cases: 64, .. }), "{what}: {v:?} {note:?}");
+        assert!(
+            matches!(v, Verdict::TestedN { n_cases: 64, .. }),
+            "{what}: {v:?} {note:?}"
+        );
     }
 }
 
@@ -273,9 +343,19 @@ fn aligned_and_odd_offsets_are_both_sampled() {
 fn seed_zero_still_varies_its_inputs() {
     let c = r#"(contract eqc/0 (target (func "f" (param $x i32) (result i32)))
       (pre (gt_u $x (c32 255))) (post (eq result $x)) (frame (range (c32 0) (c32 4))))"#;
-    let cfg = DiffConfig { seed: 0, ..DiffConfig::default() };
+    let cfg = DiffConfig {
+        seed: 0,
+        ..DiffConfig::default()
+    };
     let (v, note) = diff(VIA_MEMORY, c, &cfg);
-    assert_eq!(v, Verdict::TestedN { n_cases: 64, seed: 0 }, "{note:?}");
+    assert_eq!(
+        v,
+        Verdict::TestedN {
+            n_cases: 64,
+            seed: 0
+        },
+        "{note:?}"
+    );
 }
 
 #[test]
@@ -289,8 +369,14 @@ fn too_few_inputs_passing_the_precondition_is_could_not_check() {
     assert_eq!(v, Verdict::Unknown(UnknownReason::BudgetExceeded));
     assert_eq!(v.exit_code(), 2);
     let note = note.unwrap();
-    assert!(note.contains("of the 64 requested inputs satisfied the precondition in 3200 attempts"), "{note}");
-    assert!(!note.starts_with("only 0 "), "the test wants a few passing inputs, not none: {note}");
+    assert!(
+        note.contains("of the 64 requested inputs satisfied the precondition in 3200 attempts"),
+        "{note}"
+    );
+    assert!(
+        !note.starts_with("only 0 "),
+        "the test wants a few passing inputs, not none: {note}"
+    );
 }
 
 #[test]
@@ -298,12 +384,25 @@ fn tested_n_always_reports_the_requested_count() {
     let c = r#"(contract eqc/0 (target (func "f" (param $x i32) (result i32)))
       (pre (c32 1)) (post (eq result $x)) (frame (range (c32 0) (c32 4))))"#;
     // Asking for no cases is not a pass.
-    let none = DiffConfig { n_cases: 0, ..DiffConfig::default() };
-    assert_eq!(diff(VIA_MEMORY, c, &none).0, Verdict::Unknown(UnknownReason::BudgetExceeded));
+    let none = DiffConfig {
+        n_cases: 0,
+        ..DiffConfig::default()
+    };
+    assert_eq!(
+        diff(VIA_MEMORY, c, &none).0,
+        Verdict::Unknown(UnknownReason::BudgetExceeded)
+    );
     for n in [1u64, 4, 8, 64, 200] {
-        let cfg = DiffConfig { n_cases: n, max_attempts: n * 50, ..DiffConfig::default() };
+        let cfg = DiffConfig {
+            n_cases: n,
+            max_attempts: n * 50,
+            ..DiffConfig::default()
+        };
         let (v, _) = diff(VIA_MEMORY, c, &cfg);
-        assert!(matches!(v, Verdict::TestedN { n_cases, .. } if n_cases == n), "n={n}: {v:?}");
+        assert!(
+            matches!(v, Verdict::TestedN { n_cases, .. } if n_cases == n),
+            "n={n}: {v:?}"
+        );
     }
 }
 

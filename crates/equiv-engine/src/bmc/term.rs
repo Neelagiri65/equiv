@@ -71,11 +71,21 @@ impl Arena {
     }
 
     pub fn band(&mut self, a: TId, b: TId) -> TId {
-        self.add(Term::Bin { op: BvOp::And, w: 1, a, b })
+        self.add(Term::Bin {
+            op: BvOp::And,
+            w: 1,
+            a,
+            b,
+        })
     }
 
     pub fn bor(&mut self, a: TId, b: TId) -> TId {
-        self.add(Term::Bin { op: BvOp::Or, w: 1, a, b })
+        self.add(Term::Bin {
+            op: BvOp::Or,
+            w: 1,
+            a,
+            b,
+        })
     }
 
     pub fn bnot(&mut self, a: TId) -> TId {

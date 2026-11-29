@@ -30,7 +30,9 @@ fn action_checkout(d: &Path, version: Option<&str>) -> PathBuf {
     let a = d.join("action");
     std::fs::create_dir_all(&a).unwrap();
     let toml = match version {
-        Some(v) => format!("[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"{v}\"\nedition = \"2021\"\n"),
+        Some(v) => format!(
+            "[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"{v}\"\nedition = \"2021\"\n"
+        ),
         None => "[workspace]\nmembers = []\n".to_string(),
     };
     std::fs::write(a.join("Cargo.toml"), toml).unwrap();
@@ -64,12 +66,17 @@ sum() {{ if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shas
 {sha}"#,
             sha = match mode {
                 Gh::Good => r#"echo "$(sum "$dir/$pat") *$pat" > "$dir/$pat.sha256""#,
-                Gh::WrongChecksum => r#"echo "0000000000000000000000000000000000000000000000000000000000000000 *$pat" > "$dir/$pat.sha256""#,
+                Gh::WrongChecksum =>
+                    r#"echo "0000000000000000000000000000000000000000000000000000000000000000 *$pat" > "$dir/$pat.sha256""#,
                 _ => "exit 1",
             }
         ),
     };
-    stub(bin, "gh", &format!("echo \"$@\" >> \"{}\"\n{tail}", log.display()));
+    stub(
+        bin,
+        "gh",
+        &format!("echo \"$@\" >> \"{}\"\n{tail}", log.display()),
+    );
 }
 
 /// `cargo` stand-in: logs its arguments and working directory, then produces
@@ -87,11 +94,16 @@ mkdir -p target/release && printf '#!/bin/sh\necho built-equiv\n' > target/relea
 }
 
 fn run(d: &Path, action: &Path) -> (Option<i32>, String, String) {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/resolve-equiv-binary.sh");
+    let script =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/resolve-equiv-binary.sh");
     let env_file = d.join("github_env");
     std::fs::write(&env_file, "").unwrap();
     let bin = d.join("bin");
-    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
     let out = Command::new("bash")
         .arg(script)
         .env("PATH", path)
@@ -100,8 +112,16 @@ fn run(d: &Path, action: &Path) -> (Option<i32>, String, String) {
         .env("GITHUB_ENV", &env_file)
         .output()
         .unwrap();
-    let log = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    (out.status.code(), std::fs::read_to_string(&env_file).unwrap(), log)
+    let log = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (
+        out.status.code(),
+        std::fs::read_to_string(&env_file).unwrap(),
+        log,
+    )
 }
 
 #[test]
@@ -116,14 +136,36 @@ fn pinned_version_is_downloaded_never_latest() {
     let (code, env, log) = run(&d, &action);
     assert_eq!(code, Some(0), "{log}");
     let calls = std::fs::read_to_string(&gh_log).unwrap();
-    assert!(calls.starts_with("release download v9.8.7 "), "must ask for the pinned tag, got: {calls}");
-    assert_eq!(calls.lines().count(), 1, "exactly one download, got: {calls}");
-    let line = env.lines().find(|l| l.starts_with("EQUIV_BIN=")).expect("EQUIV_BIN exported");
+    assert!(
+        calls.starts_with("release download v9.8.7 "),
+        "must ask for the pinned tag, got: {calls}"
+    );
+    assert_eq!(
+        calls.lines().count(),
+        1,
+        "exactly one download, got: {calls}"
+    );
+    let line = env
+        .lines()
+        .find(|l| l.starts_with("EQUIV_BIN="))
+        .expect("EQUIV_BIN exported");
     let p = PathBuf::from(line.trim_start_matches("EQUIV_BIN="));
-    assert!(p.is_file(), "EQUIV_BIN points at the extracted binary: {line}");
-    assert!(!d.join("cargo.log").exists(), "no build when the pinned release exists");
-    assert!(calls.contains(".tar.xz.sha256"), "the release's checksum file is fetched with the archive: {calls}");
-    assert!(log.contains("sha256"), "the log says the checksum was compared: {log}");
+    assert!(
+        p.is_file(),
+        "EQUIV_BIN points at the extracted binary: {line}"
+    );
+    assert!(
+        !d.join("cargo.log").exists(),
+        "no build when the pinned release exists"
+    );
+    assert!(
+        calls.contains(".tar.xz.sha256"),
+        "the release's checksum file is fetched with the archive: {calls}"
+    );
+    assert!(
+        log.contains("sha256"),
+        "the log says the checksum was compared: {log}"
+    );
 }
 
 /// A downloaded archive is run only if it matches the checksum the release
@@ -141,8 +183,14 @@ fn an_archive_that_fails_its_checksum_is_never_run_or_replaced_by_a_build() {
         let action = action_checkout(&d, Some("9.8.7"));
         let (code, env, log) = run(&d, &action);
         assert_ne!(code, Some(0), "{name}: must fail closed: {log}");
-        assert!(!env.contains("EQUIV_BIN="), "{name}: no binary is handed to the next step: {env}");
-        assert!(!d.join("cargo.log").exists(), "{name}: no silent fallback to a build");
+        assert!(
+            !env.contains("EQUIV_BIN="),
+            "{name}: no binary is handed to the next step: {env}"
+        );
+        assert!(
+            !d.join("cargo.log").exists(),
+            "{name}: no silent fallback to a build"
+        );
         assert!(log.contains("::error::"), "{name}: {log}");
     }
 }
@@ -160,11 +208,29 @@ fn missing_release_builds_the_pinned_source_not_latest() {
     let (code, env, log) = run(&d, &action);
     assert_eq!(code, Some(0), "{log}");
     let calls = std::fs::read_to_string(&gh_log).unwrap();
-    assert!(calls.lines().all(|l| l.starts_with("release download v9.8.8 ")), "only the pinned tag is tried: {calls}");
-    let built = std::fs::read_to_string(&cargo_log).expect("falls back to building the pinned source");
-    assert!(built.contains(&format!("{} ::", action.display())), "builds inside the Action checkout: {built}");
-    assert!(env.contains(&format!("EQUIV_BIN={}", action.join("target/release/equiv").display())), "{env}");
-    assert!(built.contains("--locked"), "the build uses the pinned Cargo.lock: {built}");
+    assert!(
+        calls
+            .lines()
+            .all(|l| l.starts_with("release download v9.8.8 ")),
+        "only the pinned tag is tried: {calls}"
+    );
+    let built =
+        std::fs::read_to_string(&cargo_log).expect("falls back to building the pinned source");
+    assert!(
+        built.contains(&format!("{} ::", action.display())),
+        "builds inside the Action checkout: {built}"
+    );
+    assert!(
+        env.contains(&format!(
+            "EQUIV_BIN={}",
+            action.join("target/release/equiv").display()
+        )),
+        "{env}"
+    );
+    assert!(
+        built.contains("--locked"),
+        "the build uses the pinned Cargo.lock: {built}"
+    );
 }
 
 #[test]
@@ -184,9 +250,17 @@ fn unreadable_version_fails_loudly() {
 
 #[test]
 fn action_uses_the_tested_resolver() {
-    let yml = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../action.yml")).unwrap();
-    assert!(yml.contains("scripts/resolve-equiv-binary.sh"), "action.yml must call the tested resolver");
-    assert!(!yml.contains("gh release download"), "no untested download logic inline in action.yml");
+    let yml =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../action.yml"))
+            .unwrap();
+    assert!(
+        yml.contains("scripts/resolve-equiv-binary.sh"),
+        "action.yml must call the tested resolver"
+    );
+    assert!(
+        !yml.contains("gh release download"),
+        "no untested download logic inline in action.yml"
+    );
 }
 
 /// A tag can be moved to different code; a commit SHA cannot. Every action
@@ -205,7 +279,9 @@ fn third_party_actions_are_pinned_by_commit_sha() {
     let mut seen = 0;
     for f in files {
         for line in std::fs::read_to_string(&f).unwrap().lines() {
-            let Some(target) = line.trim().trim_start_matches("- ").strip_prefix("uses:") else { continue };
+            let Some(target) = line.trim().trim_start_matches("- ").strip_prefix("uses:") else {
+                continue;
+            };
             let target = target.split('#').next().unwrap().trim();
             if target.starts_with("./") {
                 continue;
@@ -217,7 +293,11 @@ fn third_party_actions_are_pinned_by_commit_sha() {
                 "{}: `{target}` is not pinned by a full commit SHA",
                 f.display()
             );
-            assert!(line.contains("# v"), "{}: keep the tag in a trailing comment: {line}", f.display());
+            assert!(
+                line.contains("# v"),
+                "{}: keep the tag in a trailing comment: {line}",
+                f.display()
+            );
         }
     }
     assert!(seen >= 6, "expected to find the uses: lines, found {seen}");
@@ -230,10 +310,26 @@ fn third_party_actions_are_pinned_by_commit_sha() {
 fn the_review_workflow_and_the_readme_snippet_do_not_persist_the_checkout_token() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let wf = std::fs::read_to_string(root.join(".github/workflows/equiv-review.yml")).unwrap();
-    assert!(wf.contains("persist-credentials: false"), "equiv-review.yml");
+    assert!(
+        wf.contains("persist-credentials: false"),
+        "equiv-review.yml"
+    );
     let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
-    let snippet = readme.split("```yaml").nth(1).and_then(|s| s.split("```").next()).expect("the Action snippet");
-    assert!(snippet.contains("Neelagiri65/equiv@") && snippet.contains("persist-credentials: false"), "{snippet}");
-    assert!(!readme.contains("Credentials are withheld from the code being checked"), "the old claim is gone");
-    assert!(readme.contains("not a\n  sandbox") || readme.contains("not a sandbox"), "the limit is stated");
+    let snippet = readme
+        .split("```yaml")
+        .nth(1)
+        .and_then(|s| s.split("```").next())
+        .expect("the Action snippet");
+    assert!(
+        snippet.contains("Neelagiri65/equiv@") && snippet.contains("persist-credentials: false"),
+        "{snippet}"
+    );
+    assert!(
+        !readme.contains("Credentials are withheld from the code being checked"),
+        "the old claim is gone"
+    );
+    assert!(
+        readme.contains("not a\n  sandbox") || readme.contains("not a sandbox"),
+        "the limit is stated"
+    );
 }

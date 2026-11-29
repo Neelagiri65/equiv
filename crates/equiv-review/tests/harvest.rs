@@ -5,9 +5,12 @@
 //! - harvested inputs are bound into the receipt (spec hash and count), and a
 //!   review with none is byte-identical to one without the feature;
 //! - a counterexample on a harvested input is reported first.
+//!
 //! (require python3 on PATH)
 use equiv_review::harvest::{expand_paths, harvest};
-use equiv_review::{review_limited, review_with_inputs, ArgType, PyVal, ReviewSpec, ReviewVerdict, DEFAULT_BUDGET};
+use equiv_review::{
+    ArgType, DEFAULT_BUDGET, PyVal, ReviewSpec, ReviewVerdict, review_limited, review_with_inputs,
+};
 use std::path::PathBuf;
 
 fn dir(name: &str) -> PathBuf {
@@ -35,7 +38,17 @@ def test_rows(raw, expected):
 "#;
 
 fn spec() -> ReviewSpec {
-    ReviewSpec { func: "norm".into(), args: vec![ArgType::Str, ArgType::Bool], n: 200, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+    ReviewSpec {
+        func: "norm".into(),
+        args: vec![ArgType::Str, ArgType::Bool],
+        n: 200,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    }
 }
 
 #[test]
@@ -44,7 +57,16 @@ fn collects_calls_keywords_and_parametrize_rows() {
     std::fs::write(d.join("cand.py"), CAND).unwrap();
     std::fs::write(d.join("tests/test_m.py"), TESTS).unwrap();
     let files = expand_paths(&[d.join("tests")]);
-    let h = harvest(&[("norm".into(), d.join("cand.py"), vec![ArgType::Str, ArgType::Bool])], &files).pop().unwrap();
+    let h = harvest(
+        &[(
+            "norm".into(),
+            d.join("cand.py"),
+            vec![ArgType::Str, ArgType::Bool],
+        )],
+        &files,
+    )
+    .pop()
+    .unwrap();
     let s = |x: &str| Some(PyVal::Str(x.into()));
     let b = |x: bool| Some(PyVal::Bool(x));
     // Parametrized rows come first (the test function is visited first),
@@ -59,7 +81,10 @@ fn collects_calls_keywords_and_parametrize_rows() {
     ] {
         assert!(h.contains(&want), "missing {want:?} in {h:?}");
     }
-    assert!(!h.iter().any(|row| row[0] == Some(PyVal::Int(42))), "a wrong-typed literal was kept: {h:?}");
+    assert!(
+        !h.iter().any(|row| row[0] == Some(PyVal::Int(42))),
+        "a wrong-typed literal was kept: {h:?}"
+    );
 }
 
 #[test]
@@ -69,22 +94,42 @@ fn harvested_inputs_are_bound_into_the_receipt_and_reported_first() {
     std::fs::write(d.join("ref.py"), REF).unwrap();
     std::fs::write(d.join("tests/test_m.py"), TESTS).unwrap();
     let files = expand_paths(&[d.join("tests")]);
-    let h = harvest(&[("norm".into(), d.join("cand.py"), vec![ArgType::Str, ArgType::Bool])], &files).pop().unwrap();
+    let h = harvest(
+        &[(
+            "norm".into(),
+            d.join("cand.py"),
+            vec![ArgType::Str, ArgType::Bool],
+        )],
+        &files,
+    )
+    .pop()
+    .unwrap();
 
     let plain = review_limited(&d.join("cand.py"), &d.join("ref.py"), &spec(), 60).unwrap();
     let none = review_with_inputs(&d.join("cand.py"), &d.join("ref.py"), &spec(), &[], 60).unwrap();
-    assert_eq!(plain.to_bytes(), none.to_bytes(), "no harvested inputs must mean an identical receipt");
+    assert_eq!(
+        plain.to_bytes(),
+        none.to_bytes(),
+        "no harvested inputs must mean an identical receipt"
+    );
     assert_eq!(plain.inputs.harvested, 0);
 
     let with = review_with_inputs(&d.join("cand.py"), &d.join("ref.py"), &spec(), &h, 60).unwrap();
     assert!(with.inputs.harvested > 0);
-    assert_ne!(with.spec_sha256, plain.spec_sha256, "harvested inputs must change the spec hash");
+    assert_ne!(
+        with.spec_sha256, plain.spec_sha256,
+        "harvested inputs must change the spec hash"
+    );
     match &with.verdict {
         ReviewVerdict::Counterexample { input, .. } => assert_eq!(input, "('GB 29', True)"),
         v => panic!("expected a counterexample, got {v:?}"),
     }
     let again = review_with_inputs(&d.join("cand.py"), &d.join("ref.py"), &spec(), &h, 60).unwrap();
-    assert_eq!(with.to_bytes(), again.to_bytes(), "same harvested inputs, same receipt");
+    assert_eq!(
+        with.to_bytes(),
+        again.to_bytes(),
+        "same harvested inputs, same receipt"
+    );
 }
 
 /// A function with no arguments is called once and compared, not reported
@@ -95,11 +140,29 @@ fn zero_argument_functions_are_checked() {
     std::fs::write(d.join("a.py"), "def f():\n    return 1\n").unwrap();
     std::fs::write(d.join("b.py"), "def f():\n    return 2\n").unwrap();
     std::fs::write(d.join("c.py"), "def f():\n    return 1\n").unwrap();
-    let spec = ReviewSpec { func: "f".into(), args: vec![], n: 200, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false };
+    let spec = ReviewSpec {
+        func: "f".into(),
+        args: vec![],
+        n: 200,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    };
     let diff = review_limited(&d.join("a.py"), &d.join("b.py"), &spec, 60).unwrap();
-    assert!(matches!(diff.verdict, ReviewVerdict::Counterexample { .. }), "{:?}", diff.verdict);
+    assert!(
+        matches!(diff.verdict, ReviewVerdict::Counterexample { .. }),
+        "{:?}",
+        diff.verdict
+    );
     let same = review_limited(&d.join("a.py"), &d.join("c.py"), &spec, 60).unwrap();
-    assert!(matches!(same.verdict, ReviewVerdict::Equivalent { .. }), "{:?}", same.verdict);
+    assert!(
+        matches!(same.verdict, ReviewVerdict::Equivalent { .. }),
+        "{:?}",
+        same.verdict
+    );
 }
 
 /// A harvested value that runs past the step budget (a project's own test of
@@ -111,7 +174,17 @@ fn a_costly_harvested_value_is_not_judged_rather_than_fatal() {
     let src = "def f(s):\n    n = 0\n    if s == 'slow':\n        while True:\n            n += 1\n    return len(s)\n";
     std::fs::write(d.join("a.py"), src).unwrap();
     std::fs::write(d.join("b.py"), src).unwrap();
-    let spec = ReviewSpec { func: "f".into(), args: vec![ArgType::Str], n: 200, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false };
+    let spec = ReviewSpec {
+        func: "f".into(),
+        args: vec![ArgType::Str],
+        n: 200,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    };
     let slow: Vec<equiv_review::Slots> = vec![vec![Some(PyVal::Str("slow".into()))]];
     let r = review_with_inputs(&d.join("a.py"), &d.join("b.py"), &spec, &slow, 60).unwrap();
     match r.verdict {

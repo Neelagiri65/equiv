@@ -20,7 +20,9 @@ fn no_receipt_lines(stdout: &str) {
     for l in stdout.lines() {
         let l = l.trim_start();
         assert!(
-            !(l.starts_with("receipt-id:") || l.starts_with("receipt:") || l.starts_with("signed-receipt:")),
+            !(l.starts_with("receipt-id:")
+                || l.starts_with("receipt:")
+                || l.starts_with("signed-receipt:")),
             "a safety stop must not print receipt bytes: {stdout}"
         );
     }
@@ -41,7 +43,10 @@ fn review_safety_stop_prints_no_receipt_even_with_sign() {
         .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert_eq!(out.status.code(), Some(2), "could not check: {stdout}");
-    assert!(stdout.contains("not part of the deterministic budget"), "{stdout}");
+    assert!(
+        stdout.contains("not part of the deterministic budget"),
+        "{stdout}"
+    );
     no_receipt_lines(&stdout);
 }
 
@@ -54,13 +59,24 @@ fn bad_safety_limit_is_invalid_input() {
             .env("EQUIV_METRICS", "off")
             .output()
             .unwrap();
-        assert_eq!(out.status.code(), Some(3), "EQUIV_SAFETY_SECONDS={bad} must be rejected");
+        assert_eq!(
+            out.status.code(),
+            Some(3),
+            "EQUIV_SAFETY_SECONDS={bad} must be rejected"
+        );
     }
 }
 
 fn git(d: &Path, args: &[&str]) {
     let ok = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .current_dir(d)
         .output()
@@ -83,7 +99,16 @@ fn review_pr_safety_stop_is_not_signed_or_attested() {
     std::fs::write(d.join("manifest"), "slow.py : f : int\nfast.py : f : int\n").unwrap();
 
     let out = Command::new(BIN)
-        .args(["review-pr", "manifest", "--base", "HEAD", "--receipts-out", "receipts.tsv", "--attest-out", "att"])
+        .args([
+            "review-pr",
+            "manifest",
+            "--base",
+            "HEAD",
+            "--receipts-out",
+            "receipts.tsv",
+            "--attest-out",
+            "att",
+        ])
         .current_dir(&d)
         .env("EQUIV_SAFETY_SECONDS", "2")
         .env("EQUIV_SIGNING_KEY", KEY)
@@ -91,13 +116,22 @@ fn review_pr_safety_stop_is_not_signed_or_attested() {
         .output()
         .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(out.status.code(), Some(2), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(
+        out.status.code(),
+        Some(2),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     assert!(stdout.contains("safety limit"), "{stdout}");
 
     // Both manifest entries name function `f`; the signed TSV and attestation
     // files must hold exactly one entry: the fast one.
     let tsv = std::fs::read_to_string(d.join("receipts.tsv")).unwrap();
-    assert_eq!(tsv.lines().count(), 1, "only the fast function is signed: {tsv}");
+    assert_eq!(
+        tsv.lines().count(),
+        1,
+        "only the fast function is signed: {tsv}"
+    );
     let atts: Vec<_> = std::fs::read_dir(d.join("att")).unwrap().collect();
     assert_eq!(atts.len(), 1, "only the fast function is attested");
     let stmt = std::fs::read_to_string(atts[0].as_ref().unwrap().path()).unwrap();

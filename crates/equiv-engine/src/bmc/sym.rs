@@ -148,7 +148,8 @@ pub fn extract(bytes: &[u8], export_name: &str) -> Option<FuncBody> {
                             wasmparser::CompositeInnerType::Func(ft) => ft,
                             _ => return None,
                         };
-                        let params: Option<Vec<ValType>> = ft.params().iter().map(|t| vt(*t)).collect();
+                        let params: Option<Vec<ValType>> =
+                            ft.params().iter().map(|t| vt(*t)).collect();
                         func_types.push((params?, ft.results().len()));
                     }
                 }
@@ -302,7 +303,13 @@ struct Sim<'a> {
 
 impl Sim<'_> {
     /// Simulate a region starting at `i` under absolute condition `cond`.
-    fn region(&self, mut i: usize, mut st: State, mut cond: TId, ar: &mut Arena) -> Result<RegionOut, ()> {
+    fn region(
+        &self,
+        mut i: usize,
+        mut st: State,
+        mut cond: TId,
+        ar: &mut Arena,
+    ) -> Result<RegionOut, ()> {
         let mut out = RegionOut::default();
         macro_rules! dead_end {
             () => {{
@@ -351,21 +358,37 @@ impl Sim<'_> {
                     let b = st.stack.pop().ok_or(())?;
                     let a = st.stack.pop().ok_or(())?;
                     let bit = ar.add(Term::Cmp { op: o, a, b });
-                    st.stack.push(ar.add(Term::Ext { a: bit, w: 32, signed: false }));
+                    st.stack.push(ar.add(Term::Ext {
+                        a: bit,
+                        w: 32,
+                        signed: false,
+                    }));
                 }
                 MiniOp::Eqz(_) => {
                     let a = st.stack.pop().ok_or(())?;
                     let nz = ar.add(Term::NeZero { a });
                     let z = ar.bnot(nz);
-                    st.stack.push(ar.add(Term::Ext { a: z, w: 32, signed: false }));
+                    st.stack.push(ar.add(Term::Ext {
+                        a: z,
+                        w: 32,
+                        signed: false,
+                    }));
                 }
                 MiniOp::ExtendU => {
                     let a = st.stack.pop().ok_or(())?;
-                    st.stack.push(ar.add(Term::Ext { a, w: 64, signed: false }));
+                    st.stack.push(ar.add(Term::Ext {
+                        a,
+                        w: 64,
+                        signed: false,
+                    }));
                 }
                 MiniOp::ExtendS => {
                     let a = st.stack.pop().ok_or(())?;
-                    st.stack.push(ar.add(Term::Ext { a, w: 64, signed: true }));
+                    st.stack.push(ar.add(Term::Ext {
+                        a,
+                        w: 64,
+                        signed: true,
+                    }));
                 }
                 MiniOp::Wrap => {
                     let a = st.stack.pop().ok_or(())?;
@@ -616,7 +639,12 @@ pub fn execute(body: &FuncBody, unroll_k: u32, ar: &mut Arena) -> Result<SymResu
         .params
         .iter()
         .enumerate()
-        .map(|(i, t)| ar.add(Term::Arg { i: i as u8, w: w_of(*t) }))
+        .map(|(i, t)| {
+            ar.add(Term::Arg {
+                i: i as u8,
+                w: w_of(*t),
+            })
+        })
         .collect();
     for t in &body.locals {
         locals.push(ar.c(w_of(*t), 0));
@@ -627,7 +655,10 @@ pub fn execute(body: &FuncBody, unroll_k: u32, ar: &mut Arena) -> Result<SymResu
         n_results: body.n_results,
     };
     let tru = ar.c(1, 1);
-    let st = State { locals, stack: Vec::new() };
+    let st = State {
+        locals,
+        stack: Vec::new(),
+    };
     let out = sim.region(0, st, tru, ar)?;
     if out.was_else || out.after != body.ops.len() || !out.exits.is_empty() {
         return Err(());
@@ -635,10 +666,10 @@ pub fn execute(body: &FuncBody, unroll_k: u32, ar: &mut Arena) -> Result<SymResu
 
     // Merge function results: fall-through stack top + early returns.
     let mut result_arrivals: Vec<(TId, TId)> = Vec::new(); // (cond, value)
-    if let Some((c, s)) = &out.fall {
-        if body.n_results == 1 {
-            result_arrivals.push((*c, *s.stack.last().ok_or(())?));
-        }
+    if let Some((c, s)) = &out.fall
+        && body.n_results == 1
+    {
+        result_arrivals.push((*c, *s.stack.last().ok_or(())?));
     }
     for (c, vals) in &out.rets {
         if body.n_results == 1 {

@@ -1,6 +1,6 @@
 //! Measure the REAL BMC accept-rate over the compiled HumanEval corpus.
 //! Each module exports its candidate function as `__cand__`.
-use equiv_engine::bmc::{coverage_probe, Coverage};
+use equiv_engine::bmc::{Coverage, coverage_probe};
 use std::path::Path;
 
 fn main() {
@@ -30,12 +30,31 @@ fn main() {
             Coverage::NotFound => notfound += 1,
         }
     }
-    println!("BMC proving-path accept-rate over {} HumanEval WASM modules:", total);
-    println!("  Provable (extract+execute OK): {provable}  ({:.1}%)", pct(provable, total));
-    println!("  OutOfEnvelope:                 {out}  ({:.1}%)", pct(out, total));
+    println!(
+        "BMC proving-path accept-rate over {} HumanEval WASM modules:",
+        total
+    );
+    println!(
+        "  Provable (extract+execute OK): {provable}  ({:.1}%)",
+        pct(provable, total)
+    );
+    println!(
+        "  OutOfEnvelope:                 {out}  ({:.1}%)",
+        pct(out, total)
+    );
     println!("  NotFound (__cand__ missing):   {notfound}");
     println!("\nProvable examples:");
-    for e in &examples { println!("{e}"); }
+    for e in &examples {
+        println!("{e}");
+    }
 }
-fn file(p: &Path) -> String { p.file_name().unwrap().to_string_lossy().into_owned() }
-fn pct(n: usize, d: usize) -> f64 { if d == 0 { 0.0 } else { 100.0 * n as f64 / d as f64 } }
+fn file(p: &Path) -> String {
+    p.file_name().unwrap().to_string_lossy().into_owned()
+}
+fn pct(n: usize, d: usize) -> f64 {
+    if d == 0 {
+        0.0
+    } else {
+        100.0 * n as f64 / d as f64
+    }
+}

@@ -14,17 +14,33 @@ impl Parsed {
     }
     /// The value of a flag that takes one (the last, if repeated).
     pub fn value(&self, flag: &str) -> Option<&str> {
-        self.flags.iter().rev().find(|(f, _)| f == flag).and_then(|(_, v)| v.as_deref())
+        self.flags
+            .iter()
+            .rev()
+            .find(|(f, _)| f == flag)
+            .and_then(|(_, v)| v.as_deref())
     }
     pub fn values(&self, flag: &str) -> Vec<&str> {
-        self.flags.iter().filter(|(f, _)| f == flag).filter_map(|(_, v)| v.as_deref()).collect()
+        self.flags
+            .iter()
+            .filter(|(f, _)| f == flag)
+            .filter_map(|(_, v)| v.as_deref())
+            .collect()
     }
 }
 
 /// `args` are the arguments after the subcommand. `switches` take no value,
 /// `valued` take exactly one.
-pub fn parse(cmd: &str, args: &[String], switches: &[&str], valued: &[&str]) -> Result<Parsed, String> {
-    let mut out = Parsed { pos: Vec::new(), flags: Vec::new() };
+pub fn parse(
+    cmd: &str,
+    args: &[String],
+    switches: &[&str],
+    valued: &[&str],
+) -> Result<Parsed, String> {
+    let mut out = Parsed {
+        pos: Vec::new(),
+        flags: Vec::new(),
+    };
     let mut it = args.iter();
     while let Some(a) = it.next() {
         if switches.contains(&a.as_str()) {
@@ -45,5 +61,7 @@ pub fn parse(cmd: &str, args: &[String], switches: &[&str], valued: &[&str]) -> 
 
 /// A whole number argument; a value that is not one is an error naming it.
 pub fn number<T: std::str::FromStr>(what: &str, raw: &str) -> Result<T, String> {
-    raw.trim().parse::<T>().map_err(|_| format!("{what} must be a whole number, got `{raw}`"))
+    raw.trim()
+        .parse::<T>()
+        .map_err(|_| format!("{what} must be a whole number, got `{raw}`"))
 }

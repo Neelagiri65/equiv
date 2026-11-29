@@ -5,7 +5,7 @@
 
 use equiv_core::parse_contract;
 use equiv_core::verdict::Verdict;
-use equiv_engine::{check, DiffConfig};
+use equiv_engine::{DiffConfig, check};
 
 fn verdict(body: &str, sig: &str, post: &str) -> Verdict {
     let module = format!(r#"(module (func (export "f") {sig} {body}))"#);
@@ -18,20 +18,34 @@ fn verdict(body: &str, sig: &str, post: &str) -> Verdict {
         r#"(contract eqc/0 (target (func "f" {params} (result i32))) (pre (c32 1)) (post {post}) (frame))"#
     );
     let wasm = wat::parse_str(&module).expect("fixture WAT must assemble");
-    check(&wasm, &parse_contract(&contract).unwrap(), &DiffConfig::default()).verdict
+    check(
+        &wasm,
+        &parse_contract(&contract).unwrap(),
+        &DiffConfig::default(),
+    )
+    .verdict
 }
 
 fn holds(body: &str, sig: &str, post: &str) {
     let v = verdict(body, sig, post);
     #[cfg(feature = "uncertified-proofs")]
-    assert!(matches!(v, Verdict::Proved(_)), "{body}: expected the symbolic path to decide, got {v:?}");
+    assert!(
+        matches!(v, Verdict::Proved(_)),
+        "{body}: expected the symbolic path to decide, got {v:?}"
+    );
     #[cfg(not(feature = "uncertified-proofs"))]
-    assert!(matches!(v, Verdict::TestedN { n_cases: 64, .. }), "{body}: got {v:?}");
+    assert!(
+        matches!(v, Verdict::TestedN { n_cases: 64, .. }),
+        "{body}: got {v:?}"
+    );
 }
 
 fn refuted(body: &str, sig: &str, post: &str) {
     let v = verdict(body, sig, post);
-    assert!(matches!(v, Verdict::Counterexample { trap: false, .. }), "{body}: got {v:?}");
+    assert!(
+        matches!(v, Verdict::Counterexample { trap: false, .. }),
+        "{body}: got {v:?}"
+    );
 }
 
 const ONE: &str = "(param i32) (result i32)";
@@ -70,7 +84,11 @@ fn br_if_taken_unwinds_and_untaken_keeps_the_stack() {
                   i32.const 3
                   i32.add)
                 i32.add";
-    holds(body, ONE, "(eq result (ite (ne $x (c32 0)) (c32 21) (c32 9)))");
+    holds(
+        body,
+        ONE,
+        "(eq result (ite (ne $x (c32 0)) (c32 21) (c32 9)))",
+    );
     refuted(body, ONE, "(eq result (c32 9))");
     refuted(body, ONE, "(eq result (c32 21))");
 }
@@ -90,8 +108,16 @@ fn br_out_of_an_if_arm_unwinds_to_the_if() {
                   (then i32.const 1 i32.const 2 br 0)
                   (else i32.const 3))
                 i32.add";
-    holds(body, ONE, "(eq result (ite (ne $x (c32 0)) (c32 52) (c32 53)))");
-    refuted(body, ONE, "(eq result (ite (ne $x (c32 0)) (c32 3) (c32 53)))");
+    holds(
+        body,
+        ONE,
+        "(eq result (ite (ne $x (c32 0)) (c32 52) (c32 53)))",
+    );
+    refuted(
+        body,
+        ONE,
+        "(eq result (ite (ne $x (c32 0)) (c32 3) (c32 53)))",
+    );
 }
 
 #[test]
@@ -99,7 +125,11 @@ fn return_keeps_only_the_result() {
     let body = "i32.const 1 i32.const 2
                 (block local.get 0 i32.eqz br_if 0 i32.const 9 i32.const 40 return)
                 i32.add";
-    holds(body, ONE, "(eq result (ite (eq $x (c32 0)) (c32 3) (c32 40)))");
+    holds(
+        body,
+        ONE,
+        "(eq result (ite (eq $x (c32 0)) (c32 3) (c32 40)))",
+    );
     refuted(body, ONE, "(eq result (c32 3))");
 }
 
@@ -127,6 +157,9 @@ fn br_table_is_outside_the_symbolic_envelope_and_still_checked() {
                   i32.const 1 i32.const 2 local.get 0 br_table 0 0)
                 i32.add";
     let v = verdict(body, ONE, "(eq result (c32 12))");
-    assert!(matches!(v, Verdict::TestedN { n_cases: 64, .. }), "got {v:?}");
+    assert!(
+        matches!(v, Verdict::TestedN { n_cases: 64, .. }),
+        "got {v:?}"
+    );
     refuted(body, ONE, "(eq result (c32 3))");
 }

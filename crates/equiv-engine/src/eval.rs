@@ -77,7 +77,7 @@ fn region_in_bounds(base: u32, len: u32, mem_len: usize) -> bool {
     (base as u64 + len as u64) <= mem_len as u64
 }
 
-fn region_bytes<'a>(m: &'a [u8], base: u32, len: u32) -> Result<&'a [u8], EvalError> {
+fn region_bytes(m: &[u8], base: u32, len: u32) -> Result<&[u8], EvalError> {
     if !region_in_bounds(base, len, m.len()) {
         return Err(EvalError::OutOfBounds);
     }
@@ -103,7 +103,9 @@ fn bv32(op: BvOp, x: u32, y: u32) -> Result<u32, EvalError> {
                 return Err(EvalError::DivByZero);
             }
             // MIN / -1 is not representable: WASM traps, so do we.
-            (x as i32).checked_div(y as i32).ok_or(EvalError::Overflow)? as u32
+            (x as i32)
+                .checked_div(y as i32)
+                .ok_or(EvalError::Overflow)? as u32
         }
         BvOp::RemU => x.checked_rem(y).ok_or(EvalError::DivByZero)?,
         BvOp::RemS => {
@@ -133,7 +135,9 @@ fn bv64(op: BvOp, x: u64, y: u64) -> Result<u64, EvalError> {
                 return Err(EvalError::DivByZero);
             }
             // MIN / -1 is not representable: WASM traps, so do we.
-            (x as i64).checked_div(y as i64).ok_or(EvalError::Overflow)? as u64
+            (x as i64)
+                .checked_div(y as i64)
+                .ok_or(EvalError::Overflow)? as u64
         }
         BvOp::RemU => x.checked_rem(y).ok_or(EvalError::DivByZero)?,
         BvOp::RemS => {
@@ -161,7 +165,7 @@ fn cmp(op: CmpOp, a: CVal, b: CVal) -> Result<bool, EvalError> {
                 CmpOp::Eq => Ok(x == y),
                 CmpOp::Ne => Ok(x != y),
                 _ => Err(EvalError::TypeMismatch("ordered compare on bool")),
-            }
+            };
         }
         _ => return Err(EvalError::TypeMismatch("compare width mismatch")),
     };

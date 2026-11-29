@@ -2,7 +2,7 @@
 //! random generator could not reach (magic constants, strings longer than 8,
 //! uppercase, lists longer than 6) are now caught. These are the missing
 //! inputs that used to pass green. (require python3 on PATH)
-use equiv_review::{review, ArgType, ReviewSpec, ReviewVerdict};
+use equiv_review::{ArgType, ReviewSpec, ReviewVerdict, review};
 use std::io::Write;
 
 fn tmp(name: &str, body: &str) -> std::path::PathBuf {
@@ -13,7 +13,17 @@ fn tmp(name: &str, body: &str) -> std::path::PathBuf {
 }
 
 fn spec(func: &str, args: Vec<ArgType>) -> ReviewSpec {
-    ReviewSpec { func: func.into(), args, n: 200, seed: 1, budget: equiv_review::DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+    ReviewSpec {
+        func: func.into(),
+        args,
+        n: 200,
+        seed: 1,
+        budget: equiv_review::DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    }
 }
 
 // A divergence that lives only at a magic constant (x == 777). Uniform random
@@ -21,7 +31,10 @@ fn spec(func: &str, args: Vec<ArgType>) -> ReviewSpec {
 // out of the source and tests it directly.
 #[test]
 fn literal_constant_divergence_is_caught() {
-    let cand = tmp("gen_lit_cand.py", "def f(x):\n    return 1 if x == 777 else 0\n");
+    let cand = tmp(
+        "gen_lit_cand.py",
+        "def f(x):\n    return 1 if x == 777 else 0\n",
+    );
     let refr = tmp("gen_lit_ref.py", "def f(x):\n    return 0\n");
     let r = review(&cand, &refr, &spec("f", vec![ArgType::Int])).expect("no safety stop");
     match &r.verdict {
@@ -93,12 +106,19 @@ fn equivalent_refactor_still_passes() {
 // byte-identical run to run.
 #[test]
 fn determinism_preserved_with_enumeration() {
-    let cand = tmp("gen_det_cand.py", "def f(x):\n    return 1 if x == 5 else x\n");
+    let cand = tmp(
+        "gen_det_cand.py",
+        "def f(x):\n    return 1 if x == 5 else x\n",
+    );
     let refr = tmp("gen_det_ref.py", "def f(x):\n    return x\n");
     let s = spec("f", vec![ArgType::Int]);
     let r1 = review(&cand, &refr, &s).expect("no safety stop");
     let r2 = review(&cand, &refr, &s).expect("no safety stop");
-    assert_eq!(r1.to_bytes(), r2.to_bytes(), "receipts must be reproducible");
+    assert_eq!(
+        r1.to_bytes(),
+        r2.to_bytes(),
+        "receipts must be reproducible"
+    );
     assert_eq!(r1.sha256(), r2.sha256());
 }
 
@@ -120,7 +140,10 @@ fn linear_reference_does_not_hang() {
     let r = review(&cand, &refr, &spec("f", vec![ArgType::Int])).expect("no safety stop");
     match &r.verdict {
         ReviewVerdict::Equivalent { n, not_judged } => {
-            assert!(*not_judged > 0, "the reference cannot count to 2^63 inside the budget");
+            assert!(
+                *not_judged > 0,
+                "the reference cannot count to 2^63 inside the budget"
+            );
             assert!(*n > 100, "the envelope cases are still judged, got {n}");
         }
         v => panic!("expected equivalent with unjudged corners, got {v:?}"),
@@ -135,14 +158,28 @@ fn not_judged_is_zero_when_every_corner_finishes_and_is_in_the_receipt() {
     let cand = tmp("gen_nj_cand.py", "def e(n):\n    return not n & 1\n");
     let refr = tmp("gen_nj_ref.py", "def e(n):\n    return n % 2 == 0\n");
     let r = review(&cand, &refr, &spec("e", vec![ArgType::Int])).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Equivalent { not_judged: 0, .. }), "got {:?}", r.verdict);
-    let a = ReviewVerdict::Equivalent { n: 120, not_judged: 0 };
-    let b = ReviewVerdict::Equivalent { n: 120, not_judged: 3 };
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Equivalent { not_judged: 0, .. }),
+        "got {:?}",
+        r.verdict
+    );
+    let a = ReviewVerdict::Equivalent {
+        n: 120,
+        not_judged: 0,
+    };
+    let b = ReviewVerdict::Equivalent {
+        n: 120,
+        not_judged: 3,
+    };
     let mut ra = r.clone();
     ra.verdict = a;
     let mut rb = r.clone();
     rb.verdict = b;
-    assert_ne!(ra.to_bytes(), rb.to_bytes(), "not_judged must be part of the receipt bytes");
+    assert_ne!(
+        ra.to_bytes(),
+        rb.to_bytes(),
+        "not_judged must be part of the receipt bytes"
+    );
 }
 
 // The repo's own gated example: a loop summed 1..n against its closed form.
@@ -150,13 +187,21 @@ fn not_judged_is_zero_when_every_corner_finishes_and_is_in_the_receipt() {
 // finish, and the verdict says so instead of failing the review.
 #[test]
 fn loop_to_closed_form_is_equivalent_with_the_corners_recorded_as_not_judged() {
-    let cand = tmp("gen_tot_cand.py", "def total(n):\n    return n*(n+1)//2 if n>0 else 0\n");
-    let refr = tmp("gen_tot_ref.py", "def total(n):\n    s=0\n    for i in range(1,max(n,0)+1): s+=i\n    return s\n");
+    let cand = tmp(
+        "gen_tot_cand.py",
+        "def total(n):\n    return n*(n+1)//2 if n>0 else 0\n",
+    );
+    let refr = tmp(
+        "gen_tot_ref.py",
+        "def total(n):\n    s=0\n    for i in range(1,max(n,0)+1): s+=i\n    return s\n",
+    );
     let r = review(&cand, &refr, &spec("total", vec![ArgType::Int])).expect("no safety stop");
     match &r.verdict {
         // Negative corners finish at once (range is empty); the positive
         // ones above the budget do not: 2^31-1 and up, nine of them.
-        ReviewVerdict::Equivalent { not_judged, .. } => assert_eq!(*not_judged, 9, "got {:?}", r.verdict),
+        ReviewVerdict::Equivalent { not_judged, .. } => {
+            assert_eq!(*not_judged, 9, "got {:?}", r.verdict)
+        }
         v => panic!("expected equivalent, got {v:?}"),
     }
 }
@@ -174,7 +219,9 @@ fn budget_exhaustion_inside_the_envelope_is_still_an_error() {
     let r = review(&cand, &refr, &spec("f", vec![ArgType::Int])).expect("no safety stop");
     match &r.verdict {
         ReviewVerdict::Error { reason } => assert!(reason.contains("step budget"), "{reason}"),
-        v => panic!("a five-line loop body over a random |n| near 1e6 must exhaust the budget inside the envelope, got {v:?}"),
+        v => panic!(
+            "a five-line loop body over a random |n| near 1e6 must exhaust the budget inside the envelope, got {v:?}"
+        ),
     }
 }
 
@@ -190,7 +237,10 @@ fn numeric_text_corners_are_generated() {
         let codes: Vec<String> = text.chars().map(|c| (c as u32).to_string()).collect();
         let cand = tmp(
             "gen_num_cand.py",
-            &format!("def f(s):\n    return s == \"\".join(map(chr, [{}]))\n", codes.join(", ")),
+            &format!(
+                "def f(s):\n    return s == \"\".join(map(chr, [{}]))\n",
+                codes.join(", ")
+            ),
         );
         let refr = tmp("gen_num_ref.py", "def f(s):\n    return False\n");
         let r = review(&cand, &refr, &spec("f", vec![ArgType::Str])).expect("no safety stop");
@@ -209,7 +259,10 @@ fn numeric_text_corners_are_generated() {
 // keeps the sign in front of the zeros, rjust puts the zeros before it.
 #[test]
 fn leading_sign_padding_divergence_is_caught() {
-    let cand = tmp("gen_sign_cand.py", "def pad(s):\n    return s.rjust(5, \"0\")\n");
+    let cand = tmp(
+        "gen_sign_cand.py",
+        "def pad(s):\n    return s.rjust(5, \"0\")\n",
+    );
     let refr = tmp("gen_sign_ref.py", "def pad(s):\n    return s.zfill(5)\n");
     let r = review(&cand, &refr, &spec("pad", vec![ArgType::Str])).expect("no safety stop");
     assert!(
@@ -232,8 +285,14 @@ fn float_cancelling_pair_is_generated_for_every_pair() {
     // (a + b) + c vs a + (b + c): differs at (x, -x, 1.0) once x is large
     // enough that x - 1 rounds back to x (2^54 is the smallest power of two
     // where that holds on both sides).
-    let cand = tmp("gen_joint_sum_cand.py", "def f(a, b, c):\n    return a + (b + c)\n");
-    let refr = tmp("gen_joint_sum_ref.py", "def f(a, b, c):\n    return a + b + c\n");
+    let cand = tmp(
+        "gen_joint_sum_cand.py",
+        "def f(a, b, c):\n    return a + (b + c)\n",
+    );
+    let refr = tmp(
+        "gen_joint_sum_ref.py",
+        "def f(a, b, c):\n    return a + b + c\n",
+    );
     let spec3 = spec("f", vec![ArgType::Float, ArgType::Float, ArgType::Float]);
     let r = review(&cand, &refr, &spec3).expect("no safety stop");
     match &r.verdict {
@@ -267,9 +326,16 @@ fn int_equal_pair_is_generated() {
     // sweep never has both non-zero; a random ±12 draw hits a == b with
     // probability ~1/25 per case, so it is probably caught by luck, but the
     // joint corner makes the FIRST counterexample the fixed one.
-    let cand = tmp("gen_joint_eq_cand.py", "def f(a, b):\n    return a - b if a == b and a != 0 else 0\n");
-    let refr = tmp("gen_joint_eq_ref.py", "def f(a, b):\n    return 1 if a == b and a != 0 else 0\n");
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int, ArgType::Int])).expect("no safety stop");
+    let cand = tmp(
+        "gen_joint_eq_cand.py",
+        "def f(a, b):\n    return a - b if a == b and a != 0 else 0\n",
+    );
+    let refr = tmp(
+        "gen_joint_eq_ref.py",
+        "def f(a, b):\n    return 1 if a == b and a != 0 else 0\n",
+    );
+    let r =
+        review(&cand, &refr, &spec("f", vec![ArgType::Int, ArgType::Int])).expect("no safety stop");
     match &r.verdict {
         ReviewVerdict::Counterexample { input, .. } => assert_eq!(input, "(1, 1)"),
         v => panic!("equal-int pair must be a joint corner, got {v:?}"),
@@ -288,7 +354,10 @@ fn joint_corners_do_not_touch_single_argument_reviews() {
         // 71 until 0.28.0, when a float argument began to receive the int
         // literals of the source (here the `2`: 2.0 and -2.0, each with the
         // float below and above).
-        ReviewVerdict::Equivalent { n, .. } => assert_eq!(*n, 77, "single-float case count changed (66 + 5 tie corners in 0.20 + 6 around the int literal in 0.28)"),
+        ReviewVerdict::Equivalent { n, .. } => assert_eq!(
+            *n, 77,
+            "single-float case count changed (66 + 5 tie corners in 0.20 + 6 around the int literal in 0.28)"
+        ),
         v => panic!("got {v:?}"),
     }
 }
@@ -299,12 +368,32 @@ fn joint_corners_cause_no_false_alarm_on_exact_rewrites() {
     // for every pair, including the joint corners (inf, NaN, MAX, cancelling).
     let cand = tmp("gen_joint_mul_cand.py", "def f(a, b):\n    return b * a\n");
     let refr = tmp("gen_joint_mul_ref.py", "def f(a, b):\n    return a * b\n");
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Float, ArgType::Float])).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", r.verdict);
-    let cand = tmp("gen_joint_sq_cand.py", "def f(a, b):\n    return a * a + 2 * a * b + b * b\n");
-    let refr = tmp("gen_joint_sq_ref.py", "def f(a, b):\n    return (a + b) * (a + b)\n");
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int, ArgType::Int])).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", r.verdict);
+    let r = review(
+        &cand,
+        &refr,
+        &spec("f", vec![ArgType::Float, ArgType::Float]),
+    )
+    .expect("no safety stop");
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        r.verdict
+    );
+    let cand = tmp(
+        "gen_joint_sq_cand.py",
+        "def f(a, b):\n    return a * a + 2 * a * b + b * b\n",
+    );
+    let refr = tmp(
+        "gen_joint_sq_ref.py",
+        "def f(a, b):\n    return (a + b) * (a + b)\n",
+    );
+    let r =
+        review(&cand, &refr, &spec("f", vec![ArgType::Int, ArgType::Int])).expect("no safety stop");
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        r.verdict
+    );
 }
 
 // The literal scan must read every literal shape a branch constant is
@@ -323,12 +412,22 @@ fn literal_scan_reads_radix_underscore_and_folded_constants() {
         ("octal", "0o777", "511"),
         ("binary", "0b1010_1010", "170"),
     ] {
-        let cand = tmp(&format!("gen_rad_{tag}_cand.py"), &format!("def f(x):\n    return 1 if x == {lit} else 0\n"));
-        let refr = tmp(&format!("gen_rad_{tag}_ref.py"), "def f(x):\n    return 0\n");
+        let cand = tmp(
+            &format!("gen_rad_{tag}_cand.py"),
+            &format!("def f(x):\n    return 1 if x == {lit} else 0\n"),
+        );
+        let refr = tmp(
+            &format!("gen_rad_{tag}_ref.py"),
+            "def f(x):\n    return 0\n",
+        );
         let r = review(&cand, &refr, &spec("f", vec![ArgType::Int])).expect("no safety stop");
         match &r.verdict {
             ReviewVerdict::Counterexample { input, .. } => {
-                assert_eq!(input, &format!("({value})"), "{tag}: wrong counterexample for literal {lit}")
+                assert_eq!(
+                    input,
+                    &format!("({value})"),
+                    "{tag}: wrong counterexample for literal {lit}"
+                )
             }
             v => panic!("{tag}: literal {lit} should be reached by the scan, got {v:?}"),
         }
@@ -339,18 +438,34 @@ fn literal_scan_reads_radix_underscore_and_folded_constants() {
 // source string literal with a falsy value reaches `d.get(k) or default`.
 #[test]
 fn literal_scan_reads_string_literals_for_str_and_dict_inputs() {
-    let cand = tmp("gen_strlit_cand.py", "def f(s):\n    return 1 if s == \"xyzzy\" else 0\n");
+    let cand = tmp(
+        "gen_strlit_cand.py",
+        "def f(s):\n    return 1 if s == \"xyzzy\" else 0\n",
+    );
     let refr = tmp("gen_strlit_ref.py", "def f(s):\n    return 0\n");
     let r = review(&cand, &refr, &spec("f", vec![ArgType::Str])).expect("no safety stop");
     match &r.verdict {
-        ReviewVerdict::Counterexample { input, .. } => assert!(input.contains("xyzzy"), "got {input}"),
+        ReviewVerdict::Counterexample { input, .. } => {
+            assert!(input.contains("xyzzy"), "got {input}")
+        }
         v => panic!("string literal should be reached by the scan, got {v:?}"),
     }
-    let cand = tmp("gen_dictlit_cand.py", "def f(d):\n    return d.get(\"port\") or 8080\n");
-    let refr = tmp("gen_dictlit_ref.py", "def f(d):\n    return d.get(\"port\", 8080)\n");
+    let cand = tmp(
+        "gen_dictlit_cand.py",
+        "def f(d):\n    return d.get(\"port\") or 8080\n",
+    );
+    let refr = tmp(
+        "gen_dictlit_ref.py",
+        "def f(d):\n    return d.get(\"port\", 8080)\n",
+    );
     let r = review(&cand, &refr, &spec("f", vec![ArgType::Dict])).expect("no safety stop");
     match &r.verdict {
-        ReviewVerdict::Counterexample { input, candidate, reference, .. } => {
+        ReviewVerdict::Counterexample {
+            input,
+            candidate,
+            reference,
+            ..
+        } => {
             assert!(input.contains("port"), "got {input}");
             assert_eq!(candidate, "8080");
             assert_eq!(reference, "0");
@@ -368,7 +483,11 @@ fn int_signature_source_with_float_and_escape_literals_reviews_cleanly() {
     let cand = tmp("gen_mixed_cand.py", body);
     let refr = tmp("gen_mixed_ref.py", "def f(x):\n    return x\n");
     let r = review(&cand, &refr, &spec("f", vec![ArgType::Int])).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", r.verdict);
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        r.verdict
+    );
 }
 
 // Type-invalid inputs must never reach a function: `a + b` and `b + a` agree
@@ -378,12 +497,32 @@ fn int_signature_source_with_float_and_escape_literals_reviews_cleanly() {
 fn commutative_int_add_has_no_false_counterexample() {
     let cand = tmp("gen_comm_cand.py", "def f(a, b):\n    return a + b\n");
     let refr = tmp("gen_comm_ref.py", "def f(a, b):\n    return b + a\n");
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int, ArgType::Int])).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", r.verdict);
-    let cand = tmp("gen_comm3_cand.py", "def f(a, b, c):\n    return a + b + len(c)\n");
-    let refr = tmp("gen_comm3_ref.py", "def f(a, b, c):\n    return len(c) + b + a\n");
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int, ArgType::Int, ArgType::Str])).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", r.verdict);
+    let r =
+        review(&cand, &refr, &spec("f", vec![ArgType::Int, ArgType::Int])).expect("no safety stop");
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        r.verdict
+    );
+    let cand = tmp(
+        "gen_comm3_cand.py",
+        "def f(a, b, c):\n    return a + b + len(c)\n",
+    );
+    let refr = tmp(
+        "gen_comm3_ref.py",
+        "def f(a, b, c):\n    return len(c) + b + a\n",
+    );
+    let r = review(
+        &cand,
+        &refr,
+        &spec("f", vec![ArgType::Int, ArgType::Int, ArgType::Str]),
+    )
+    .expect("no safety stop");
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        r.verdict
+    );
 }
 
 // An even seed runs a full random stream end to end (the suite otherwise
@@ -393,7 +532,17 @@ fn even_seed_checks_a_full_set_of_cases() {
     let cand = tmp("gen_seed_cand.py", "def f(a):\n    return a * 2\n");
     let refr = tmp("gen_seed_ref.py", "def f(a):\n    return a + a\n");
     let n_of = |seed: u64| {
-        let s = ReviewSpec { func: "f".into(), args: vec![ArgType::Int], n: 200, seed, budget: equiv_review::DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false };
+        let s = ReviewSpec {
+            func: "f".into(),
+            args: vec![ArgType::Int],
+            n: 200,
+            seed,
+            budget: equiv_review::DEFAULT_BUDGET,
+            errors_agree: false,
+            domains: vec![],
+            same_host: false,
+            hinted: false,
+        };
         match review(&cand, &refr, &s).expect("no safety stop").verdict {
             ReviewVerdict::Equivalent { n, .. } => n,
             v => panic!("got {v:?}"),
@@ -404,7 +553,10 @@ fn even_seed_checks_a_full_set_of_cases() {
     // the handful of corner cases only.
     let (n1, n2) = (n_of(1), n_of(2));
     assert!(n1 > 60, "seed 1 checked only {n1} cases");
-    assert!(n2 * 10 >= n1 * 8, "seed 2 checked {n2} cases against {n1} for seed 1: the random stream collapsed");
+    assert!(
+        n2 * 10 >= n1 * 8,
+        "seed 2 checked {n2} cases against {n1} for seed 1: the random stream collapsed"
+    );
 }
 
 // Large-magnitude int corners (backlog 0.5b). The random envelope is
@@ -414,7 +566,10 @@ fn even_seed_checks_a_full_set_of_cases() {
 // cliffs reach it, and they must name the exact witness.
 #[test]
 fn int_to_float_precision_divergence_above_2_53_is_caught() {
-    let cand = tmp("gen_big_cand.py", "def double(n):\n    return int(n * 2.0)\n");
+    let cand = tmp(
+        "gen_big_cand.py",
+        "def double(n):\n    return int(n * 2.0)\n",
+    );
     let refr = tmp("gen_big_ref.py", "def double(n):\n    return n * 2\n");
     let r = review(&cand, &refr, &spec("double", vec![ArgType::Int])).expect("no safety stop");
     match &r.verdict {
@@ -429,10 +584,17 @@ fn int_to_float_precision_divergence_above_2_53_is_caught() {
 // Holdout 083 shape: abs via math.fabs clears the last bit above 2^53.
 #[test]
 fn abs_via_fabs_divergence_is_caught() {
-    let cand = tmp("gen_fabs_cand.py", "import math\n\ndef m(n):\n    return int(math.fabs(n))\n");
+    let cand = tmp(
+        "gen_fabs_cand.py",
+        "import math\n\ndef m(n):\n    return int(math.fabs(n))\n",
+    );
     let refr = tmp("gen_fabs_ref.py", "def m(n):\n    return abs(n)\n");
     let r = review(&cand, &refr, &spec("m", vec![ArgType::Int])).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Counterexample { .. }), "got {:?}", r.verdict);
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Counterexample { .. }),
+        "got {:?}",
+        r.verdict
+    );
 }
 
 // The corners must not raise a false alarm on an exact rewrite at any
@@ -443,11 +605,20 @@ fn large_int_corners_cause_no_false_alarm_on_exact_rewrites() {
     let cand = tmp("gen_even_cand.py", "def e(n):\n    return not n & 1\n");
     let refr = tmp("gen_even_ref.py", "def e(n):\n    return n % 2 == 0\n");
     let r = review(&cand, &refr, &spec("e", vec![ArgType::Int])).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", r.verdict);
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        r.verdict
+    );
     let cand = tmp("gen_sq_cand.py", "def q(a, b):\n    return a * a + b\n");
     let refr = tmp("gen_sq_ref.py", "def q(a, b):\n    return a ** 2 + b\n");
-    let r = review(&cand, &refr, &spec("q", vec![ArgType::Int, ArgType::Int])).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", r.verdict);
+    let r =
+        review(&cand, &refr, &spec("q", vec![ArgType::Int, ArgType::Int])).expect("no safety stop");
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        r.verdict
+    );
 }
 
 // The large corners run AFTER the random cases. A function whose work grows
@@ -457,13 +628,26 @@ fn large_int_corners_cause_no_false_alarm_on_exact_rewrites() {
 // corners existed if it never reaches them.
 #[test]
 fn large_int_corners_run_after_the_random_cases() {
-    let cand = tmp("gen_ord_cand.py", "def f(n):\n    t = 0\n    for i in range(abs(n) % 1000):\n        t += i\n    return t + (1 if n % 7 == 3 else 0)\n");
-    let refr = tmp("gen_ord_ref.py", "def f(n):\n    t = 0\n    for i in range(abs(n) % 1000):\n        t += i\n    return t\n");
+    let cand = tmp(
+        "gen_ord_cand.py",
+        "def f(n):\n    t = 0\n    for i in range(abs(n) % 1000):\n        t += i\n    return t + (1 if n % 7 == 3 else 0)\n",
+    );
+    let refr = tmp(
+        "gen_ord_ref.py",
+        "def f(n):\n    t = 0\n    for i in range(abs(n) % 1000):\n        t += i\n    return t\n",
+    );
     let r = review(&cand, &refr, &spec("f", vec![ArgType::Int])).expect("no safety stop");
     match &r.verdict {
         ReviewVerdict::Counterexample { input, .. } => {
-            let n: i64 = input.trim_matches(|c| c == '(' || c == ')' || c == ',').trim().parse().expect("int input");
-            assert!(n.abs() <= 1_000_000, "the small cases should find this first, got {input}");
+            let n: i64 = input
+                .trim_matches(|c| c == '(' || c == ')' || c == ',')
+                .trim()
+                .parse()
+                .expect("int input");
+            assert!(
+                n.abs() <= 1_000_000,
+                "the small cases should find this first, got {input}"
+            );
         }
         v => panic!("expected a counterexample from the small cases, got {v:?}"),
     }

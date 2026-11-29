@@ -5,17 +5,30 @@
 //! see or alter what the other side receives, returns or has loaded; and a
 //! value equiv cannot read is never counted as "both raised".
 
-use equiv_review::{review, ArgType, Domain, ReviewSpec, ReviewVerdict};
+use equiv_review::{ArgType, Domain, ReviewSpec, ReviewVerdict, review};
 use std::io::Write;
 
 fn tmp(name: &str, body: &str) -> std::path::PathBuf {
     let p = std::env::temp_dir().join(format!("equiv_sides_{}_{name}.py", std::process::id()));
-    std::fs::File::create(&p).unwrap().write_all(body.as_bytes()).unwrap();
+    std::fs::File::create(&p)
+        .unwrap()
+        .write_all(body.as_bytes())
+        .unwrap();
     p
 }
 
 fn spec(args: Vec<ArgType>) -> ReviewSpec {
-    ReviewSpec { func: "f".into(), args, n: 200, seed: 1, budget: equiv_review::DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+    ReviewSpec {
+        func: "f".into(),
+        args,
+        n: 200,
+        seed: 1,
+        budget: equiv_review::DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    }
 }
 
 fn verdict(name: &str, cand: &str, refr: &str, s: &ReviewSpec) -> ReviewVerdict {
@@ -38,7 +51,10 @@ fn exit_zero_inside_the_function_is_not_a_pass() {
         "def f(n):\n    return n\n",
         &spec(vec![ArgType::Int]),
     );
-    assert!(not_green(&v), "a run cut short by sys.exit(0) passed: {v:?}");
+    assert!(
+        not_green(&v),
+        "a run cut short by sys.exit(0) passed: {v:?}"
+    );
 }
 
 #[test]
@@ -49,7 +65,10 @@ fn hard_exit_inside_the_function_is_not_a_pass() {
         "def f(n):\n    return n\n",
         &spec(vec![ArgType::Int]),
     );
-    assert!(matches!(v, ReviewVerdict::Error { .. }), "expected could-not-check, got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Error { .. }),
+        "expected could-not-check, got {v:?}"
+    );
 }
 
 #[test]
@@ -60,7 +79,10 @@ fn replacing_stdout_at_import_does_not_hide_a_difference() {
         "def f(n):\n    return n\n",
         &spec(vec![ArgType::Int]),
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 // ---- the function's own prints are not result lines ----
@@ -84,9 +106,15 @@ fn printing_does_not_hide_a_difference() {
         "prints_ne",
         "def f(n):\n    print(n)\n    return n + 1 if n == 7 else n\n",
         "def f(n):\n    print('x')\n    return n\n",
-        &ReviewSpec { domains: vec![Domain::IntRange(0, 20)], ..spec(vec![ArgType::Int]) },
+        &ReviewSpec {
+            domains: vec![Domain::IntRange(0, 20)],
+            ..spec(vec![ArgType::Int])
+        },
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 // ---- one side cannot change what the other side sees ----
@@ -99,7 +127,10 @@ fn a_side_that_empties_its_argument_does_not_change_the_other_sides_input() {
         "def f(xs):\n    return len(xs)\n",
         &spec(vec![ArgType::ListInt]),
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -110,7 +141,10 @@ fn state_set_at_import_by_one_side_does_not_reach_the_other() {
         "import decimal\ndef f(n):\n    return str(decimal.Decimal(n) / decimal.Decimal(7))\n",
         &spec(vec![ArgType::Int]),
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -121,7 +155,10 @@ fn a_side_cannot_swap_the_function_the_other_side_runs() {
         "def f(n):\n    return n\n",
         &spec(vec![ArgType::Int]),
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 // ---- a value equiv cannot read is not "both raised" ----
@@ -134,7 +171,10 @@ fn very_large_ints_that_differ_are_a_difference() {
         "def f(n):\n    return n if abs(n) < 50 else 10**5000 - n\n",
         &spec(vec![ArgType::Int]),
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -143,8 +183,15 @@ fn very_large_ints_that_agree_are_equivalent_with_no_errors_counted() {
     let c = tmp("bigeq_c", body);
     let r = tmp("bigeq_r", body);
     let rec = review(&c, &r, &spec(vec![ArgType::Int])).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", rec.verdict);
-    assert_eq!(rec.exceptions, 0, "nothing raised; nothing may be counted as raised");
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        rec.verdict
+    );
+    assert_eq!(
+        rec.exceptions, 0,
+        "nothing raised; nothing may be counted as raised"
+    );
 }
 
 #[test]
@@ -164,7 +211,10 @@ fn a_counter_is_not_a_plain_dict() {
         "def f(n):\n    return {'a': n}\n",
         &spec(vec![ArgType::Int]),
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -175,7 +225,10 @@ fn a_str_subclass_is_not_a_plain_str() {
         "def f(n):\n    return str(n)\n",
         &spec(vec![ArgType::Int]),
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -191,14 +244,20 @@ fn the_same_subclass_on_both_sides_agrees() {
 fn a_handful_of_inputs_that_all_raise_is_not_a_pass() {
     // list[int[1..1]] is an unbounded space (any length); only a few distinct
     // lists are generated. Every one raises on both sides.
-    let s = ReviewSpec { domains: vec![Domain::IntRange(1, 1)], ..spec(vec![ArgType::ListInt]) };
+    let s = ReviewSpec {
+        domains: vec![Domain::IntRange(1, 1)],
+        ..spec(vec![ArgType::ListInt])
+    };
     let v = verdict(
         "thin",
         "def f(xs):\n    raise ValueError('x')\n",
         "def f(xs):\n    if len(xs) > 6: return 1\n    raise ValueError('y')\n",
         &s,
     );
-    assert!(not_green(&v), "only errors were compared, yet it passed: {v:?}");
+    assert!(
+        not_green(&v),
+        "only errors were compared, yet it passed: {v:?}"
+    );
 }
 
 #[test]
@@ -224,10 +283,20 @@ fn a_correct_rewrite_that_prints_and_mutates_a_copy_is_equivalent() {
 
 #[test]
 fn same_error_class_on_both_sides_still_agrees_and_is_counted() {
-    let c = tmp("err_c", "def f(n):\n    if n < 0: raise ValueError('negative')\n    return n\n");
-    let r = tmp("err_r", "def f(n):\n    if n < 0: raise ValueError('below zero')\n    return n\n");
+    let c = tmp(
+        "err_c",
+        "def f(n):\n    if n < 0: raise ValueError('negative')\n    return n\n",
+    );
+    let r = tmp(
+        "err_r",
+        "def f(n):\n    if n < 0: raise ValueError('below zero')\n    return n\n",
+    );
     let rec = review(&c, &r, &spec(vec![ArgType::Int])).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        rec.verdict
+    );
     assert!(rec.exceptions > 0);
 }
 
@@ -238,7 +307,10 @@ fn a_reference_file_rewritten_while_inputs_are_resolved_is_not_a_pass() {
     // Resolving a value-set domain imports the candidate module. Code at its
     // top level that overwrites the reference with the candidate's own source
     // must not turn a difference into agreement.
-    let r = tmp("swap_r", "NAMES = ['a', 'b', 'c']\ndef f(s):\n    return s\n");
+    let r = tmp(
+        "swap_r",
+        "NAMES = ['a', 'b', 'c']\ndef f(s):\n    return s\n",
+    );
     let c = tmp(
         "swap_c",
         &format!(
@@ -247,9 +319,15 @@ fn a_reference_file_rewritten_while_inputs_are_resolved_is_not_a_pass() {
         ),
     );
     let s = ReviewSpec {
-        domains: vec![Domain::OneOf { source: "NAMES".into(), values: vec![] }],
+        domains: vec![Domain::OneOf {
+            source: "NAMES".into(),
+            values: vec![],
+        }],
         ..spec(vec![ArgType::Str])
     };
     let v = review(&c, &r, &s).expect("no safety stop").verdict;
-    assert!(not_green(&v), "the reference was replaced during the review and it passed: {v:?}");
+    assert!(
+        not_green(&v),
+        "the reference was replaced during the review and it passed: {v:?}"
+    );
 }

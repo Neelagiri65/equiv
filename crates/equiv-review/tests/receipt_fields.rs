@@ -3,7 +3,9 @@
 //! minors), the seed, how many inputs came from each source (corner, literal,
 //! random), how many judged inputs raised on a side, and the claim tier. All
 //! readable and all in the hash. (require python3 on PATH)
-use equiv_review::{render_markdown, review, run_pr, ArgType, InputCounts, PrCheck, ReviewSpec, ReviewVerdict};
+use equiv_review::{
+    ArgType, InputCounts, PrCheck, ReviewSpec, ReviewVerdict, render_markdown, review, run_pr,
+};
 use std::io::Write;
 
 fn tmp(name: &str, body: &str) -> std::path::PathBuf {
@@ -14,12 +16,25 @@ fn tmp(name: &str, body: &str) -> std::path::PathBuf {
 }
 
 fn spec(func: &str, args: Vec<ArgType>) -> ReviewSpec {
-    ReviewSpec { func: func.into(), args, n: 200, seed: 1, budget: equiv_review::DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+    ReviewSpec {
+        func: func.into(),
+        args,
+        n: 200,
+        seed: 1,
+        budget: equiv_review::DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    }
 }
 
 fn local_python() -> String {
     let out = std::process::Command::new("python3")
-        .args(["-c", "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')"])
+        .args([
+            "-c",
+            "import sys; print(f'{sys.version_info[0]}.{sys.version_info[1]}')",
+        ])
         .output()
         .expect("python3");
     String::from_utf8_lossy(&out.stdout).trim().to_string()
@@ -53,7 +68,14 @@ fn python_field_is_part_of_the_receipt_bytes() {
     other.exceptions += 1;
     assert_ne!(rc.to_bytes(), other.to_bytes());
     let mut other = rc.clone();
-    other.inputs = InputCounts { corner: 0, literal: 0, random: 0, harvested: 0, out_of_domain: 0, given: 0 };
+    other.inputs = InputCounts {
+        corner: 0,
+        literal: 0,
+        random: 0,
+        harvested: 0,
+        out_of_domain: 0,
+        given: 0,
+    };
     assert_ne!(rc.to_bytes(), other.to_bytes());
 }
 
@@ -69,10 +91,23 @@ fn input_counts_by_source_add_up_to_the_case_list() {
         ref v => panic!("{v:?}"),
     };
     let i = &rc.inputs;
-    assert_eq!(i.corner + i.literal + i.random, n + not_judged, "{i:?} vs n={n} not_judged={not_judged}");
-    assert!(i.literal >= 3, "777 and its neighbours are literal inputs: {i:?}");
-    assert!(i.corner >= 5 + 19, "int corners plus the large corners: {i:?}");
-    assert!(i.random > 60, "single-int draws dedup heavily, but a full stream is still well over 60: {i:?}");
+    assert_eq!(
+        i.corner + i.literal + i.random,
+        n + not_judged,
+        "{i:?} vs n={n} not_judged={not_judged}"
+    );
+    assert!(
+        i.literal >= 3,
+        "777 and its neighbours are literal inputs: {i:?}"
+    );
+    assert!(
+        i.corner >= 5 + 19,
+        "int corners plus the large corners: {i:?}"
+    );
+    assert!(
+        i.random > 60,
+        "single-int draws dedup heavily, but a full stream is still well over 60: {i:?}"
+    );
 }
 
 // A function that raises on some inputs and agrees with its reference there
@@ -82,8 +117,16 @@ fn exceptions_observed_counts_judged_inputs_where_a_side_raised() {
     let c = tmp("exc_c", "def f(xs):\n    return xs[0]\n");
     let r = tmp("exc_r", "def f(xs):\n    return xs[0] + 0\n");
     let rc = review(&c, &r, &spec("f", vec![ArgType::ListInt])).expect("no safety stop");
-    assert!(matches!(rc.verdict, ReviewVerdict::Equivalent { .. }), "{:?}", rc.verdict);
-    assert!(rc.exceptions >= 1, "the empty list raises IndexError on both sides: {}", rc.exceptions);
+    assert!(
+        matches!(rc.verdict, ReviewVerdict::Equivalent { .. }),
+        "{:?}",
+        rc.verdict
+    );
+    assert!(
+        rc.exceptions >= 1,
+        "the empty list raises IndexError on both sides: {}",
+        rc.exceptions
+    );
     let c = tmp("noexc_c", "def g(n):\n    return n\n");
     let r = tmp("noexc_r", "def g(n):\n    return n + 0\n");
     let rc = review(&c, &r, &spec("g", vec![ArgType::Int])).expect("no safety stop");
@@ -94,15 +137,26 @@ fn exceptions_observed_counts_judged_inputs_where_a_side_raised() {
 // reports it before the admissibility check and before the budget check).
 #[test]
 fn refused_and_error_receipts_carry_the_python_version() {
-    let c = tmp("ref_c", "import math\n\ndef f(n):\n    return int(math.log2(abs(n) + 1))\n");
+    let c = tmp(
+        "ref_c",
+        "import math\n\ndef f(n):\n    return int(math.log2(abs(n) + 1))\n",
+    );
     let r = tmp("ref_r", "def f(n):\n    return 0\n");
     let rc = review(&c, &r, &spec("f", vec![ArgType::Int])).expect("no safety stop");
-    assert!(matches!(rc.verdict, ReviewVerdict::Refused { .. }), "{:?}", rc.verdict);
+    assert!(
+        matches!(rc.verdict, ReviewVerdict::Refused { .. }),
+        "{:?}",
+        rc.verdict
+    );
     assert_eq!(rc.python, local_python());
     let c = tmp("err_c", "def f(n):\n    while True:\n        pass\n");
     let r = tmp("err_r", "def f(n):\n    return n\n");
     let rc = review(&c, &r, &spec("f", vec![ArgType::Int])).expect("no safety stop");
-    assert!(matches!(rc.verdict, ReviewVerdict::Error { .. }), "{:?}", rc.verdict);
+    assert!(
+        matches!(rc.verdict, ReviewVerdict::Error { .. }),
+        "{:?}",
+        rc.verdict
+    );
     assert_eq!(rc.python, local_python());
 }
 
@@ -111,12 +165,21 @@ fn refused_and_error_receipts_carry_the_python_version() {
 fn pr_markdown_states_python_seed_and_input_sources() {
     let head = tmp("md_h", "def f(n):\n    return n * 2\n");
     let base = tmp("md_b", "def f(n):\n    return n + n\n");
-    let checks = vec![PrCheck { name: "f".into(), head_path: head, base_path: base, spec: spec("f", vec![ArgType::Int]), twin: None }];
+    let checks = vec![PrCheck {
+        name: "f".into(),
+        head_path: head,
+        base_path: base,
+        spec: spec("f", vec![ArgType::Int]),
+        twin: None,
+    }];
     let (items, code) = run_pr(&checks);
     assert_eq!(code, 0);
     let md = render_markdown(&items, None);
     let py = local_python();
     assert!(md.contains(&format!("python {py}")), "{md}");
     assert!(md.contains("seed 1"), "{md}");
-    assert!(md.contains("corner") && md.contains("literal") && md.contains("random"), "{md}");
+    assert!(
+        md.contains("corner") && md.contains("literal") && md.contains("random"),
+        "{md}"
+    );
 }

@@ -1,0 +1,4 @@
+# Lint settings for `cargo clippy -- -D warnings` (the lint job in .github/workflows/tests.yml).
+# One style lint is raised, not removed: the review and model-checking entry points pass their
+# settings explicitly, up to 11 arguments.
+too-many-arguments-threshold = 12

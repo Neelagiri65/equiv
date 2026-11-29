@@ -15,7 +15,14 @@ fn dir(name: &str) -> PathBuf {
 
 fn git(d: &Path, args: &[&str]) {
     let ok = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .current_dir(d)
         .output()
@@ -28,26 +35,40 @@ fn git(d: &Path, args: &[&str]) {
 /// A repo where both f and g changed; only f is listed when a manifest exists.
 fn repo(name: &str, manifest: bool) -> PathBuf {
     let d = dir(name);
-    std::fs::write(d.join("m.py"), "def f(x: int):\n    return x * 2\n\ndef g(x: int):\n    return x\n").unwrap();
+    std::fs::write(
+        d.join("m.py"),
+        "def f(x: int):\n    return x * 2\n\ndef g(x: int):\n    return x\n",
+    )
+    .unwrap();
     if manifest {
         std::fs::write(d.join(".equiv-review"), "m.py : f : int\n").unwrap();
     }
     git(&d, &["init", "-q"]);
     git(&d, &["add", "."]);
     git(&d, &["commit", "-q", "-m", "base"]);
-    std::fs::write(d.join("m.py"), "def f(x: int):\n    return x + x  # refactor\n\ndef g(x: int):\n    return x + 0\n").unwrap();
+    std::fs::write(
+        d.join("m.py"),
+        "def f(x: int):\n    return x + x  # refactor\n\ndef g(x: int):\n    return x + 0\n",
+    )
+    .unwrap();
     d
 }
 
 fn entry(d: &Path, auto: Option<&str>) -> (Option<i32>, String) {
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/equiv-review-entrypoint.sh");
+    let script =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/equiv-review-entrypoint.sh");
     let mut c = Command::new("bash");
     c.arg(script)
         .current_dir(d)
         .env("EQUIV_BIN", BIN)
         .env("EQUIV_BASE_INPUT", "HEAD")
         .env("EQUIV_METRICS", "off")
-        .env("GIT_CEILING_DIRECTORIES", std::env::temp_dir().canonicalize().unwrap_or_else(|_| std::env::temp_dir()))
+        .env(
+            "GIT_CEILING_DIRECTORIES",
+            std::env::temp_dir()
+                .canonicalize()
+                .unwrap_or_else(|_| std::env::temp_dir()),
+        )
         .env_remove("EQUIV_AUTO")
         .env_remove("GITHUB_EVENT_PATH")
         .env_remove("GH_TOKEN")
@@ -56,7 +77,14 @@ fn entry(d: &Path, auto: Option<&str>) -> (Option<i32>, String) {
         c.env("EQUIV_AUTO", a);
     }
     let out = c.output().unwrap();
-    (out.status.code(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
 }
 
 /// Zero config: no manifest and `auto` left unset reviews every changed
@@ -66,7 +94,10 @@ fn no_manifest_and_auto_unset_detects_from_the_diff() {
     let d = repo("nomanifest", false);
     let (code, out) = entry(&d, None);
     assert_eq!(code, Some(0), "{out}");
-    assert!(out.contains("| `f` | equivalent |") && out.contains("| `g` | equivalent |"), "{out}");
+    assert!(
+        out.contains("| `f` | equivalent |") && out.contains("| `g` | equivalent |"),
+        "{out}"
+    );
     assert!(!out.contains("skipping"), "{out}");
 }
 

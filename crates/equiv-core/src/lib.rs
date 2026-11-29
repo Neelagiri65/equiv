@@ -12,7 +12,7 @@ pub mod text;
 pub mod verdict;
 
 pub use ast::Contract;
-pub use codec::{contract_sha256, decode_contract, encode_contract, DecodeError};
+pub use codec::{DecodeError, contract_sha256, decode_contract, encode_contract};
 pub use sign::{SignedReceipt, SigningKey};
 pub use text::parse_contract;
 pub use verdict::{Receipt, UnknownReason, Verdict};

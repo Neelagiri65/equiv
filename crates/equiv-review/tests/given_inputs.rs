@@ -7,7 +7,7 @@
 //!   file, another id; a generated review over the same function differs too;
 //! - the receipt counts the inputs as given.
 
-use equiv_review::{given, review_given, ReviewSpec, ReviewVerdict};
+use equiv_review::{ReviewSpec, ReviewVerdict, given, review_given};
 use std::io::Write;
 
 fn wp(name: &str, body: &str) -> std::path::PathBuf {
@@ -17,7 +17,17 @@ fn wp(name: &str, body: &str) -> std::path::PathBuf {
     p
 }
 fn spec() -> ReviewSpec {
-    ReviewSpec { func: "f".into(), args: vec![], n: 0, seed: 0, budget: equiv_review::DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+    ReviewSpec {
+        func: "f".into(),
+        args: vec![],
+        n: 0,
+        seed: 0,
+        budget: equiv_review::DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    }
 }
 // A map of bytes keys to (int, bytes) records, as a caller would draw it.
 fn line(names: &[&str]) -> String {
@@ -26,32 +36,58 @@ fn line(names: &[&str]) -> String {
         .enumerate()
         .map(|(i, n)| {
             let hex: String = n.bytes().map(|b| format!("{b:02x}")).collect();
-            format!(r#"[{{"bytes":"{hex}"}},{{"tuple":[{{"int":"{}"}},{{"bytes":"00ff"}}]}}]"#, i * 7)
+            format!(
+                r#"[{{"bytes":"{hex}"}},{{"tuple":[{{"int":"{}"}},{{"bytes":"00ff"}}]}}]"#,
+                i * 7
+            )
         })
         .collect();
     format!("[{{\"dict\":[{}]}},{{\"none\":null}}]\n", pairs.join(","))
 }
-const REF: &str = "def f(entries, _unused):\n    return [(k, m, s) for k, (m, s) in sorted(entries.items())]\n";
+const REF: &str =
+    "def f(entries, _unused):\n    return [(k, m, s) for k, (m, s) in sorted(entries.items())]\n";
 // Differs only when some key is longer than one byte.
 const CAND: &str = "def f(entries, _unused):\n    items = sorted(entries.items(), key=lambda kv: (len(kv[0]) > 1, kv[0]))\n    return [(k, m, s) for k, (m, s) in items]\n";
 
 #[test]
 fn exactly_the_given_inputs_are_judged() {
-    let text = [line(&["b", "a"]), line(&["x", "y", "z"]), line(&["aa", "b"])].concat();
+    let text = [
+        line(&["b", "a"]),
+        line(&["x", "y", "z"]),
+        line(&["aa", "b"]),
+    ]
+    .concat();
     let g = given::parse(text.as_bytes()).unwrap();
     let (c, r) = (wp("ok_c", CAND), wp("ok_r", REF));
-    let rec = review_given(&c, &r, &spec(), &g, 120, None).ok().expect("a receipt");
+    let rec = review_given(&c, &r, &spec(), &g, 120, None).expect("a receipt");
     match &rec.verdict {
         ReviewVerdict::Counterexample { input, .. } => assert!(input.contains("b'aa'"), "{input}"),
         v => panic!("expected a counterexample, got {v:?}"),
     }
     assert_eq!(rec.inputs.given, 3);
-    assert_eq!((rec.inputs.corner, rec.inputs.literal, rec.inputs.random, rec.inputs.harvested), (0, 0, 0, 0));
+    assert_eq!(
+        (
+            rec.inputs.corner,
+            rec.inputs.literal,
+            rec.inputs.random,
+            rec.inputs.harvested
+        ),
+        (0, 0, 0, 0)
+    );
 
     // Without the input that tells them apart: equivalent on what was given.
-    let g2 = given::parse([line(&["b", "a"]), line(&["x", "y", "z"])].concat().as_bytes()).unwrap();
-    let rec2 = review_given(&c, &r, &spec(), &g2, 120, None).ok().expect("a receipt");
-    assert!(matches!(rec2.verdict, ReviewVerdict::Equivalent { n: 2, .. }), "{:?}", rec2.verdict);
+    let g2 = given::parse(
+        [line(&["b", "a"]), line(&["x", "y", "z"])]
+            .concat()
+            .as_bytes(),
+    )
+    .unwrap();
+    let rec2 = review_given(&c, &r, &spec(), &g2, 120, None).expect("a receipt");
+    assert!(
+        matches!(rec2.verdict, ReviewVerdict::Equivalent { n: 2, .. }),
+        "{:?}",
+        rec2.verdict
+    );
     // Two given inputs are the caller's choice, not a small domain checked completely: thin, and the tier says given.
     assert_eq!(rec2.tier, "tested-given-thin");
     assert!(equiv_review::thin_note(&rec2).is_some());
@@ -87,12 +123,25 @@ fn the_file_is_bound_into_the_receipt() {
 #[test]
 fn a_panic_on_a_given_input_is_an_outcome() {
     // pyo3's PanicException derives from BaseException; equiv observes it by name.
-    let c = wp("pa_c", "class PanicException(BaseException): pass\ndef f(entries, _unused):\n    if len(entries) > 2: raise PanicException('boom')\n    return sorted(entries)\n");
-    let r = wp("pa_r", "def f(entries, _unused):\n    return sorted(entries)\n");
-    let g = given::parse([line(&["a", "b"]), line(&["a", "b", "c"])].concat().as_bytes()).unwrap();
+    let c = wp(
+        "pa_c",
+        "class PanicException(BaseException): pass\ndef f(entries, _unused):\n    if len(entries) > 2: raise PanicException('boom')\n    return sorted(entries)\n",
+    );
+    let r = wp(
+        "pa_r",
+        "def f(entries, _unused):\n    return sorted(entries)\n",
+    );
+    let g = given::parse(
+        [line(&["a", "b"]), line(&["a", "b", "c"])]
+            .concat()
+            .as_bytes(),
+    )
+    .unwrap();
     let rec = review_given(&c, &r, &spec(), &g, 120, None).ok().unwrap();
     match &rec.verdict {
-        ReviewVerdict::Counterexample { candidate, .. } => assert!(candidate.contains("PanicException"), "{candidate}"),
+        ReviewVerdict::Counterexample { candidate, .. } => {
+            assert!(candidate.contains("PanicException"), "{candidate}")
+        }
         v => panic!("expected a counterexample, got {v:?}"),
     }
 }

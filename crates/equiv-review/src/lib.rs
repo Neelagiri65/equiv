@@ -75,7 +75,14 @@ impl ArgType {
                 if lo > hi {
                     return None;
                 }
-                (if outer { ArgType::ListInt } else { ArgType::Int }, Domain::IntRange(lo, hi))
+                (
+                    if outer {
+                        ArgType::ListInt
+                    } else {
+                        ArgType::Int
+                    },
+                    Domain::IntRange(lo, hi),
+                )
             }
             "str" => {
                 let d = match dom {
@@ -85,14 +92,26 @@ impl ArgType {
                         let src = dom.strip_prefix("in ")?.trim();
                         let ok = !src.is_empty()
                             && !src.ends_with('.')
-                            && src.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.');
+                            && src
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.');
                         if !ok {
                             return None;
                         }
-                        Domain::OneOf { source: src.to_string(), values: Vec::new() }
+                        Domain::OneOf {
+                            source: src.to_string(),
+                            values: Vec::new(),
+                        }
                     }
                 };
-                (if outer { ArgType::ListStr } else { ArgType::Str }, d)
+                (
+                    if outer {
+                        ArgType::ListStr
+                    } else {
+                        ArgType::Str
+                    },
+                    d,
+                )
             }
             _ => return None,
         };
@@ -161,10 +180,12 @@ fn value_set_coverage(spec: &ReviewSpec, cases: &[Vec<PyVal>]) -> ValueSetCovera
                 seen.insert(t);
             }
         }
-        let total = scalar_sets.iter().try_fold(1u128, |acc, &i| match dom(spec, i) {
-            Domain::OneOf { values, .. } => acc.checked_mul(values.len() as u128),
-            _ => Some(acc),
-        });
+        let total = scalar_sets
+            .iter()
+            .try_fold(1u128, |acc, &i| match dom(spec, i) {
+                Domain::OneOf { values, .. } => acc.checked_mul(values.len() as u128),
+                _ => Some(acc),
+            });
         (seen.len() as u128, total)
     });
     ValueSetCoverage { tried, combos }
@@ -196,7 +217,9 @@ fn domains_note_tried(spec: &ReviewSpec, cov: &ValueSetCoverage) -> Option<Strin
                         Some(t) if t < n => format!("; only {t} tried"),
                         // A list argument: every value was in some list, but
                         // lists of several values are drawn, not enumerated.
-                        Some(_) if *spec_ty(spec, i) == ArgType::ListStr => "; each tried in at least one list".to_string(),
+                        Some(_) if *spec_ty(spec, i) == ArgType::ListStr => {
+                            "; each tried in at least one list".to_string()
+                        }
                         _ => String::new(),
                     };
                     let within = if t.is_some() && *spec_ty(spec, i) == ArgType::ListStr {
@@ -204,7 +227,10 @@ fn domains_note_tried(spec: &ReviewSpec, cov: &ValueSetCoverage) -> Option<Strin
                     } else {
                         ""
                     };
-                    (format!("[in {source}]"), format!(" ({n} values{cov}{within})"))
+                    (
+                        format!("[in {source}]"),
+                        format!(" ({n} values{cov}{within})"),
+                    )
                 }
                 Domain::Any => (String::new(), String::new()),
             };
@@ -219,14 +245,16 @@ fn domains_note_tried(spec: &ReviewSpec, cov: &ValueSetCoverage) -> Option<Strin
         })
         .collect();
     let mut note = parts.join(", ");
-    if let Some((got, total)) = cov.combos {
-        if total.is_none_or(|t| got < t) {
-            let of = match total {
-                Some(t) => t.to_string(),
-                None => "more than 10^38".to_string(),
-            };
-            note.push_str(&format!("; combinations across value-set arguments sampled: only {got} of {of} tried"));
-        }
+    if let Some((got, total)) = cov.combos
+        && total.is_none_or(|t| got < t)
+    {
+        let of = match total {
+            Some(t) => t.to_string(),
+            None => "more than 10^38".to_string(),
+        };
+        note.push_str(&format!(
+            "; combinations across value-set arguments sampled: only {got} of {of} tried"
+        ));
     }
     Some(note)
 }
@@ -253,7 +281,10 @@ pub enum Domain {
     /// candidate's package) or `str[in NAME]` (the candidate module). Parsed
     /// with `values` empty; resolved by the review before any input is
     /// generated, and the resolved values are bound into the spec hash.
-    OneOf { source: String, values: Vec<String> },
+    OneOf {
+        source: String,
+        values: Vec<String>,
+    },
 }
 
 /// Default step budget per call: how many Python line and jump events one call
@@ -361,7 +392,9 @@ struct SideFacts {
 
 /// Text that came from an evaluator or a package's metadata, on one line.
 fn one_line(s: &str) -> String {
-    s.chars().map(|c| if c.is_control() { '?' } else { c }).collect()
+    s.chars()
+        .map(|c| if c.is_control() { '?' } else { c })
+        .collect()
 }
 
 #[derive(Debug, Clone)]
@@ -517,7 +550,10 @@ pub enum PyVal {
     StrUnits(Vec<u16>),
     /// An input the caller supplied (DECISIONS #39): an exact Python literal,
     /// built by `given::parse` from a typed inputs file, and its readable form.
-    Given { py: String, shown: String },
+    Given {
+        py: String,
+        shown: String,
+    },
 }
 
 impl PyVal {
@@ -537,14 +573,22 @@ impl PyVal {
             PyVal::Float(bits) => {
                 format!("struct.unpack('>d', bytes.fromhex('{bits:016x}'))[0]")
             }
-            PyVal::Bool(b) => if *b { "True".to_string() } else { "False".to_string() },
+            PyVal::Bool(b) => {
+                if *b {
+                    "True".to_string()
+                } else {
+                    "False".to_string()
+                }
+            }
             PyVal::ListStr(xs) => {
                 let inner: Vec<String> = xs.iter().map(|x| py_str_literal(x)).collect();
                 format!("[{}]", inner.join(", "))
             }
             PyVal::Dict(pairs) => {
-                let inner: Vec<String> =
-                    pairs.iter().map(|(k, v)| format!("{}: {v}", py_str_literal(k))).collect();
+                let inner: Vec<String> = pairs
+                    .iter()
+                    .map(|(k, v)| format!("{}: {v}", py_str_literal(k)))
+                    .collect();
                 format!("{{{}}}", inner.join(", "))
             }
         }
@@ -633,15 +677,19 @@ fn gen_arg(rng: &mut Rng, ty: ArgType) -> PyVal {
             let s: String = match rng.next() % 4 {
                 0 | 1 => {
                     let len = (rng.next() % 9) as usize;
-                    (0..len).map(|_| (b'a' + (rng.next() % 26) as u8) as char).collect()
+                    (0..len)
+                        .map(|_| (b'a' + (rng.next() % 26) as u8) as char)
+                        .collect()
                 }
                 2 => {
                     let len = (rng.next() % 9) as usize;
-                    (0..len).map(|_| MIXED_CHARS[(rng.next() % MIXED_CHARS.len() as u64) as usize]).collect()
+                    (0..len)
+                        .map(|_| MIXED_CHARS[(rng.next() % MIXED_CHARS.len() as u64) as usize])
+                        .collect()
                 }
                 _ => {
                     let mut s = String::new();
-                    if rng.next() % 3 == 0 {
+                    if rng.next().is_multiple_of(3) {
                         s.push(NUM_PAD[(rng.next() % NUM_PAD.len() as u64) as usize]);
                     }
                     match rng.next() % 6 {
@@ -653,7 +701,7 @@ fn gen_arg(rng: &mut Rng, ty: ArgType) -> PyVal {
                     for _ in 0..digits {
                         s.push((b'0' + (rng.next() % 10) as u8) as char);
                     }
-                    if rng.next() % 3 == 0 {
+                    if rng.next().is_multiple_of(3) {
                         for _ in 0..1 + rng.next() % 2 {
                             s.push(MIXED_CHARS[(rng.next() % 6) as usize]);
                         }
@@ -672,16 +720,16 @@ fn gen_arg(rng: &mut Rng, ty: ArgType) -> PyVal {
         // range, mixed magnitudes (so reassociation/overflow differences are
         // reachable). Typical finite values with a fraction too.
         ArgType::Float => PyVal::Float(match rng.next() % 14 {
-            0 => 0x0000_0000_0000_0000,  // +0.0
-            1 => 0x8000_0000_0000_0000,  // -0.0
-            2 => 0x7FF0_0000_0000_0000,  // +inf
-            3 => 0xFFF0_0000_0000_0000,  // -inf
-            4 => 0x7FF8_0000_0000_0000,  // canonical quiet NaN
-            5 => 0x7FF8_0000_0000_0001,  // NaN with a different payload
-            6 => 0x0000_0000_0000_0001,  // smallest positive subnormal
-            7 => 0x000F_FFFF_FFFF_FFFF,  // largest subnormal
-            8 => 0x7FEF_FFFF_FFFF_FFFF,  // largest finite (f64::MAX)
-            9 => 0x0010_0000_0000_0000,  // smallest positive normal
+            0 => 0x0000_0000_0000_0000, // +0.0
+            1 => 0x8000_0000_0000_0000, // -0.0
+            2 => 0x7FF0_0000_0000_0000, // +inf
+            3 => 0xFFF0_0000_0000_0000, // -inf
+            4 => 0x7FF8_0000_0000_0000, // canonical quiet NaN
+            5 => 0x7FF8_0000_0000_0001, // NaN with a different payload
+            6 => 0x0000_0000_0000_0001, // smallest positive subnormal
+            7 => 0x000F_FFFF_FFFF_FFFF, // largest subnormal
+            8 => 0x7FEF_FFFF_FFFF_FFFF, // largest finite (f64::MAX)
+            9 => 0x0010_0000_0000_0000, // smallest positive normal
             10 => {
                 // a power of two across a wide exponent range
                 let k = rng.range(-60, 60) as i32;
@@ -730,7 +778,7 @@ fn gen_arg(rng: &mut Rng, ty: ArgType) -> PyVal {
                     _ => unreachable!(),
                 })
                 .collect();
-            if len > 0 && rng.next() % 4 == 0 {
+            if len > 0 && rng.next().is_multiple_of(4) {
                 let src = v[(rng.next() % len as u64) as usize].clone();
                 let twin = match rng.next() % 4 {
                     0 => src.clone(),
@@ -752,8 +800,8 @@ fn gen_arg(rng: &mut Rng, ty: ArgType) -> PyVal {
 // whose case mapping or width is unusual. Fixed and ordered: same draws on
 // every host.
 const MIXED_CHARS: &[char] = &[
-    'a', 'b', 'c', 'A', 'B', 'C', '0', '1', '2', '9', ' ', '-', '_', '.', ',', '/', '\t', '\r', '\n', '\u{0b}',
-    '\u{0c}', '\u{a0}', 'é', 'ß', 'İ',
+    'a', 'b', 'c', 'A', 'B', 'C', '0', '1', '2', '9', ' ', '-', '_', '.', ',', '/', '\t', '\r',
+    '\n', '\u{0b}', '\u{0c}', '\u{a0}', 'é', 'ß', 'İ',
 ];
 
 // Leading padding for numeric text: where int(), float(), strip() and
@@ -823,29 +871,72 @@ fn default_val(ty: ArgType) -> PyVal {
 // corners are SURROGATE_CORNERS, carried as UTF-16 code units.)
 const STR_CORNERS: &[&str] = &[
     // shape: empty, case, digit, space, longer than the random range
-    "", "a", "A", "0", " ", "abcdefghij",
+    "",
+    "a",
+    "A",
+    "0",
+    " ",
+    "abcdefghij",
     // whitespace other than a single space
-    "\t", "\n", "\tx\n", " x ", "\r\n", "\u{0b}\u{0c}", "\u{a0}", "\u{2003}", "\u{3000}",
+    "\t",
+    "\n",
+    "\tx\n",
+    " x ",
+    "\r\n",
+    "\u{0b}\u{0c}",
+    "\u{a0}",
+    "\u{2003}",
+    "\u{3000}",
     // case mapping that differs between lower() and casefold()/upper()
-    "Straße", "ß", "İ", "ς", "ﬁ",
+    "Straße",
+    "ß",
+    "İ",
+    "ς",
+    "ﬁ",
     // digits outside ASCII: isdigit/isdecimal/isnumeric disagree
-    "²", "٣", "７",
+    "²",
+    "٣",
+    "７",
     // multi-byte, combining and astral characters: char vs byte length
-    "éééééé", "e\u{301}", "😀",
+    "éééééé",
+    "e\u{301}",
+    "😀",
     // digit strings in identifier shape (check digits: Luhn, ISBN, IBAN-like)
-    "91", "0123456789", "79927398713", "4111111111111111", "123456789X", "0306406152",
+    "91",
+    "0123456789",
+    "79927398713",
+    "4111111111111111",
+    "123456789X",
+    "0306406152",
     // numeric text: a leading sign (zfill vs rjust, isdecimal vs int()), a
     // decimal point and an exponent (float() accepts both), whitespace-padded
     // digits (int() and float() ignore the padding), and signed / decimal zero
-    "-1", "+1", "1.5", "1e3", " 7 ", "-0", "+0", "0.0",
+    "-1",
+    "+1",
+    "1.5",
+    "1e3",
+    " 7 ",
+    "-0",
+    "+0",
+    "0.0",
     // the rest of the int()/float() text grammar, where hand-written parsers
     // and an added strip() disagree with it: the four characters str.strip()
     // removes but int() and float() reject (U+001C-U+001F, the only such
     // characters), runs of signs (rejected), and PEP 515 underscores (one
     // between digits accepted; leading, trailing, doubled rejected)
-    "\u{1c}7\u{1c}", "\u{1d}7\u{1d}", "\u{1e}7\u{1e}", "\u{1f}7\u{1f}",
-    "--1", "+-1", "-+1", "++1",
-    "1_000", "_1", "1_", "1__0", "1_0.5",
+    "\u{1c}7\u{1c}",
+    "\u{1d}7\u{1d}",
+    "\u{1e}7\u{1e}",
+    "\u{1f}7\u{1f}",
+    "--1",
+    "+-1",
+    "-+1",
+    "++1",
+    "1_000",
+    "_1",
+    "1_",
+    "1__0",
+    "1_0.5",
 ];
 
 const SURROGATE_CORNERS: &[&[u16]] = &[&[0xD800], &[0xDFFF], &[0x78, 0xDC80]];
@@ -861,7 +952,10 @@ fn boundary_cases(ty: ArgType) -> Vec<PyVal> {
         // uppercase, digit, whitespace, and a string longer than 8.
         // (Lone surrogates are str corners too, but they run after the random
         // inputs; see the SURROGATE_CORNERS block after the random draw.)
-        ArgType::Str => STR_CORNERS.iter().map(|s| PyVal::Str(s.to_string())).collect(),
+        ArgType::Str => STR_CORNERS
+            .iter()
+            .map(|s| PyVal::Str(s.to_string()))
+            .collect(),
         // Structural corners the random generator (len<=6, vals -20..20) misses:
         // empty, singleton, all-equal, sorted, reverse-sorted, length>6.
         ArgType::ListInt => [
@@ -895,11 +989,11 @@ fn boundary_cases(ty: ArgType) -> Vec<PyVal> {
             // exact halves: round() (half to even) and floor(x + 0.5) (half
             // up) differ only on ties, which random fractions rarely hit;
             // both parities, both signs
-            0x3FE0_0000_0000_0000,    // 0.5
-            0xBFE0_0000_0000_0000,    // -0.5
-            0x3FF8_0000_0000_0000,    // 1.5
-            0x4004_0000_0000_0000,    // 2.5
-            0xC004_0000_0000_0000,    // -2.5
+            0x3FE0_0000_0000_0000, // 0.5
+            0xBFE0_0000_0000_0000, // -0.5
+            0x3FF8_0000_0000_0000, // 1.5
+            0x4004_0000_0000_0000, // 2.5
+            0xC004_0000_0000_0000, // -2.5
         ]
         .into_iter()
         .map(PyVal::Float)
@@ -932,7 +1026,12 @@ fn boundary_cases(ty: ArgType) -> Vec<PyVal> {
             // Each corner again between two ordinary strings, out of order:
             // a singleton list cannot show an ordering, grouping or
             // neighbour difference (0.17.0).
-            v.extend(STR_CORNERS.iter().filter(|c| !c.is_empty()).map(|c| s(&["b", c, "a"])));
+            v.extend(
+                STR_CORNERS
+                    .iter()
+                    .filter(|c| !c.is_empty())
+                    .map(|c| s(&["b", c, "a"])),
+            );
             v
         }
     }
@@ -960,7 +1059,10 @@ fn int_token(b: &[u8], start: usize) -> Option<(i64, usize)> {
     if prev == b'_' || prev.is_ascii_alphanumeric() || prev == b'.' {
         return None;
     }
-    let (radix, digits_from) = match (b.get(start), b.get(start + 1).map(|c| c.to_ascii_lowercase())) {
+    let (radix, digits_from) = match (
+        b.get(start),
+        b.get(start + 1).map(|c| c.to_ascii_lowercase()),
+    ) {
         (Some(b'0'), Some(b'x')) => (16, start + 2),
         (Some(b'0'), Some(b'o')) => (8, start + 2),
         (Some(b'0'), Some(b'b')) => (2, start + 2),
@@ -997,7 +1099,9 @@ fn scan_int_literals(src: &str) -> Vec<i64> {
                     i = end;
                 }
                 None => {
-                    while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.') {
+                    while i < b.len()
+                        && (b[i].is_ascii_alphanumeric() || b[i] == b'_' || b[i] == b'.')
+                    {
                         i += 1;
                     }
                 }
@@ -1095,12 +1199,11 @@ fn scan_float_literals(src: &str) -> Vec<f64> {
             }
             continue;
         }
-        if is_float {
-            if let Ok(f) = text.parse::<f64>() {
-                if f.is_finite() {
-                    out.push(f);
-                }
-            }
+        if is_float
+            && let Ok(f) = text.parse::<f64>()
+            && f.is_finite()
+        {
+            out.push(f);
         }
     }
     out
@@ -1180,7 +1283,9 @@ fn scan_str_literals(src: &str) -> Vec<String> {
                         '0'..='7' => {
                             let mut v = 0u32;
                             let mut k = 0;
-                            while k < 3 && cs.get(j + 1 + k).is_some_and(|d| ('0'..='7').contains(d)) {
+                            while k < 3
+                                && cs.get(j + 1 + k).is_some_and(|d| ('0'..='7').contains(d))
+                            {
                                 v = v * 8 + cs[j + 1 + k].to_digit(8).unwrap_or(0);
                                 k += 1;
                             }
@@ -1252,7 +1357,10 @@ fn int_literal_targets(src: &str) -> Vec<i64> {
 fn float_literal_targets(src: &str) -> Vec<u64> {
     const EXACT: u64 = 1 << 53;
     let mut out = Vec::new();
-    let ints = scan_int_literals(src).into_iter().filter(|n| n.unsigned_abs() <= EXACT).map(|n| n as f64);
+    let ints = scan_int_literals(src)
+        .into_iter()
+        .filter(|n| n.unsigned_abs() <= EXACT)
+        .map(|n| n as f64);
     for f in scan_float_literals(src).into_iter().chain(ints) {
         for g in [f, -f] {
             for h in [g, g.next_down(), g.next_up()] {
@@ -1271,7 +1379,10 @@ fn float_literal_targets(src: &str) -> Vec<u64> {
 // `element_inputs`, where the pool of element values is built.
 fn literal_inputs(src: &str, ty: ArgType) -> Vec<PyVal> {
     match ty {
-        ArgType::Int => int_literal_targets(src).into_iter().map(PyVal::Int).collect(),
+        ArgType::Int => int_literal_targets(src)
+            .into_iter()
+            .map(PyVal::Int)
+            .collect(),
         // String literals by value, plus strings whose LENGTH sits on an int
         // literal and its neighbours (a `s[:255]` or `len(s) <= 10` limit),
         // in both one-byte and two-byte characters so char-vs-byte length
@@ -1288,7 +1399,10 @@ fn literal_inputs(src: &str, ty: ArgType) -> Vec<PyVal> {
             }
             out
         }
-        ArgType::Float => float_literal_targets(src).into_iter().map(PyVal::Float).collect(),
+        ArgType::Float => float_literal_targets(src)
+            .into_iter()
+            .map(PyVal::Float)
+            .collect(),
         // A dict keyed by each string literal in the source, with falsy and
         // truthy values: `d.get("port") or 8080` only diverges when the key
         // is present and its value is falsy.
@@ -1301,7 +1415,10 @@ fn literal_inputs(src: &str, ty: ArgType) -> Vec<PyVal> {
         ArgType::ListInt => Vec::new(),
         ArgType::Bool => Vec::new(),
         // Each string literal as a singleton list.
-        ArgType::ListStr => scan_str_literals(src).into_iter().map(|k| PyVal::ListStr(vec![k])).collect(),
+        ArgType::ListStr => scan_str_literals(src)
+            .into_iter()
+            .map(|k| PyVal::ListStr(vec![k]))
+            .collect(),
     }
 }
 
@@ -1350,9 +1467,16 @@ fn joint_candidates(sources: &[&str], ty: ArgType, k: usize) -> Vec<Vec<PyVal>> 
     let mut streams: Vec<Vec<PyVal>> = Vec::new();
     for src in sources {
         match ty {
-            ArgType::Int => streams.push(scan_int_literals(src).into_iter().map(PyVal::Int).collect()),
+            ArgType::Int => {
+                streams.push(scan_int_literals(src).into_iter().map(PyVal::Int).collect())
+            }
             ArgType::Float => {
-                streams.push(scan_float_literals(src).into_iter().map(|f| PyVal::Float(f.to_bits())).collect());
+                streams.push(
+                    scan_float_literals(src)
+                        .into_iter()
+                        .map(|f| PyVal::Float(f.to_bits()))
+                        .collect(),
+                );
                 streams.push(
                     scan_int_literals(src)
                         .into_iter()
@@ -1361,7 +1485,9 @@ fn joint_candidates(sources: &[&str], ty: ArgType, k: usize) -> Vec<Vec<PyVal>> 
                         .collect(),
                 );
             }
-            ArgType::Str => streams.push(scan_str_literals(src).into_iter().map(PyVal::Str).collect()),
+            ArgType::Str => {
+                streams.push(scan_str_literals(src).into_iter().map(PyVal::Str).collect())
+            }
             _ => {}
         }
     }
@@ -1377,7 +1503,13 @@ fn joint_candidates(sources: &[&str], ty: ArgType, k: usize) -> Vec<Vec<PyVal>> 
     let orders: Vec<Vec<usize>> = match k {
         0 | 1 => Vec::new(),
         2 => vec![vec![1, 0]],
-        3 => vec![vec![0, 2, 1], vec![1, 0, 2], vec![1, 2, 0], vec![2, 0, 1], vec![2, 1, 0]],
+        3 => vec![
+            vec![0, 2, 1],
+            vec![1, 0, 2],
+            vec![1, 2, 0],
+            vec![2, 0, 1],
+            vec![2, 1, 0],
+        ],
         _ => vec![(0..k).rev().collect()],
     };
     let windows: Vec<&[PyVal]> = streams.iter().flat_map(|s| s.windows(k.max(1))).collect();
@@ -1425,7 +1557,10 @@ fn elem_pool(sources: &[&str], ty: ArgType, d: &Domain) -> ElemPool {
     for src in sources {
         if matches!(ty, ArgType::ListInt | ArgType::Dict) {
             for v in int_literal_targets(src) {
-                if pool.ints.len() < ELEM_POOL_CAP && !pool.ints.contains(&v) && in_domain(&PyVal::ListInt(vec![v]), d) {
+                if pool.ints.len() < ELEM_POOL_CAP
+                    && !pool.ints.contains(&v)
+                    && in_domain(&PyVal::ListInt(vec![v]), d)
+                {
                     pool.ints.push(v);
                 }
             }
@@ -1459,7 +1594,10 @@ fn element_inputs(ty: ArgType, pool: &ElemPool) -> Vec<PyVal> {
             for (k, &v) in pool.ints.iter().enumerate() {
                 out.push(PyVal::ListInt(vec![v]));
                 if pool.ints.len() > 1 {
-                    out.push(PyVal::ListInt(vec![v, pool.ints[(k + 1) % pool.ints.len()]]));
+                    out.push(PyVal::ListInt(vec![
+                        v,
+                        pool.ints[(k + 1) % pool.ints.len()],
+                    ]));
                 }
             }
         }
@@ -1494,7 +1632,7 @@ fn element_inputs(ty: ArgType, pool: &ElemPool) -> Vec<PyVal> {
 // by a small one, so the wider cases together cost about as much as a few
 // scalar draws from the envelope, whatever the source's literals are.
 fn wide_int(rng: &mut Rng, d: &Domain, pool: &ElemPool, allowance: &mut u64) -> i64 {
-    let v = if !pool.ints.is_empty() && rng.next() % 2 == 0 {
+    let v = if !pool.ints.is_empty() && rng.next().is_multiple_of(2) {
         pool.ints[(rng.next() % pool.ints.len() as u64) as usize]
     } else {
         match d {
@@ -1529,17 +1667,27 @@ fn wide_int(rng: &mut Rng, d: &Domain, pool: &ElemPool, allowance: &mut u64) -> 
 // literals; None for an argument this does not apply to (a scalar, or a list
 // of strings with no literal to aim at: its random elements are already
 // drawn from the whole string generator).
-fn gen_wide(rng: &mut Rng, ty: ArgType, d: &Domain, pool: &ElemPool, allowance: &mut u64) -> Option<PyVal> {
+fn gen_wide(
+    rng: &mut Rng,
+    ty: ArgType,
+    d: &Domain,
+    pool: &ElemPool,
+    allowance: &mut u64,
+) -> Option<PyVal> {
     match ty {
         ArgType::ListInt => {
             let len = (rng.next() % 7) as usize;
-            Some(PyVal::ListInt((0..len).map(|_| wide_int(rng, d, pool, allowance)).collect()))
+            Some(PyVal::ListInt(
+                (0..len)
+                    .map(|_| wide_int(rng, d, pool, allowance))
+                    .collect(),
+            ))
         }
         ArgType::Dict => {
             let len = (rng.next() % 5) as usize;
             let mut pairs: Vec<(String, i64)> = Vec::new();
             for _ in 0..len {
-                let k = if !pool.strs.is_empty() && rng.next() % 3 == 0 {
+                let k = if !pool.strs.is_empty() && rng.next().is_multiple_of(3) {
                     pool.strs[(rng.next() % pool.strs.len() as u64) as usize].clone()
                 } else {
                     ((b'a' + (rng.next() % 8) as u8) as char).to_string()
@@ -1555,7 +1703,7 @@ fn gen_wide(rng: &mut Rng, ty: ArgType, d: &Domain, pool: &ElemPool, allowance: 
             let len = (rng.next() % 7) as usize;
             let mut v = Vec::with_capacity(len);
             for _ in 0..len {
-                if rng.next() % 2 == 0 {
+                if rng.next().is_multiple_of(2) {
                     v.push(pool.strs[(rng.next() % pool.strs.len() as u64) as usize].clone());
                 } else if let PyVal::Str(x) = gen_in(rng, ArgType::Str, d) {
                     v.push(x);
@@ -1570,7 +1718,9 @@ fn gen_wide(rng: &mut Rng, ty: ArgType, d: &Domain, pool: &ElemPool, allowance: 
 // The second random stream, for the wider element cases: its own state, so
 // the main stream and every input drawn from it stay exactly as they were.
 fn wide_rng(seed: u64) -> Rng {
-    let mut z = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(0xD1B5_4A32_D192_ED03);
+    let mut z = seed
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        .wrapping_add(0xD1B5_4A32_D192_ED03);
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     Rng((z ^ (z >> 31)) | 1)
@@ -1578,7 +1728,12 @@ fn wide_rng(seed: u64) -> Rng {
 
 // One argument's corners, then its literal inputs, then its literal-aimed
 // element inputs; the second value is how many of them are corners.
-fn arg_values(spec: &ReviewSpec, i: usize, sources: &[&str], pool: &ElemPool) -> (Vec<PyVal>, usize) {
+fn arg_values(
+    spec: &ReviewSpec,
+    i: usize,
+    sources: &[&str],
+    pool: &ElemPool,
+) -> (Vec<PyVal>, usize) {
     let ty = spec.args[i];
     let mut vals = domain_corners(ty, dom(spec, i));
     let n_corner = vals.len();
@@ -1599,7 +1754,14 @@ fn arg_values(spec: &ReviewSpec, i: usize, sources: &[&str], pool: &ElemPool) ->
 // the other types. Inside the
 // argument's domain; when none of these is, the first two of the argument's
 // own values that differ from its default. Bools have their own fan-out.
-fn cross_partners(spec: &ReviewSpec, j: usize, sources: &[&str], own: &[PyVal], look: &Lookup, base: &PyVal) -> Vec<PyVal> {
+fn cross_partners(
+    spec: &ReviewSpec,
+    j: usize,
+    sources: &[&str],
+    own: &[PyVal],
+    look: &Lookup,
+    base: &PyVal,
+) -> Vec<PyVal> {
     let s = |x: &str| x.to_string();
     let mut out: Vec<PyVal> = match spec.args[j] {
         ArgType::Int => {
@@ -1620,7 +1782,10 @@ fn cross_partners(spec: &ReviewSpec, j: usize, sources: &[&str], own: &[PyVal], 
             }
             v
         }
-        ArgType::Float => vec![PyVal::Float(0.5f64.to_bits()), PyVal::Float((-1.5f64).to_bits())],
+        ArgType::Float => vec![
+            PyVal::Float(0.5f64.to_bits()),
+            PyVal::Float((-1.5f64).to_bits()),
+        ],
         ArgType::ListInt => vec![PyVal::ListInt(vec![1, 2, 3]), PyVal::ListInt(vec![2, 1])],
         ArgType::ListStr => vec![PyVal::ListStr(vec![s("a"), s("b")])],
         ArgType::Dict => vec![PyVal::Dict(vec![(s("a"), 1), (s("b"), 2)])],
@@ -1638,7 +1803,8 @@ fn cross_partners(spec: &ReviewSpec, j: usize, sources: &[&str], own: &[PyVal], 
 // is judged like one: a side that runs out of the step budget on it is "not
 // judged at this input", never the end of the review.
 fn costly_elements(c: &[PyVal]) -> bool {
-    c.iter().any(|v| matches!(v, PyVal::ListInt(_) | PyVal::Dict(_)) && !harvest::inside_envelope(v))
+    c.iter()
+        .any(|v| matches!(v, PyVal::ListInt(_) | PyVal::Dict(_)) && !harvest::inside_envelope(v))
 }
 
 // Deterministic, ordered case list: the all-default base first (simplest
@@ -1658,7 +1824,11 @@ fn gen_cases(spec: &ReviewSpec, sources: &[&str]) -> Vec<Vec<PyVal>> {
 // index a budget exhaustion is an Error; from it on, a per-input "not
 // judged" (see run_python).
 #[cfg(test)]
-fn gen_cases_tail(spec: &ReviewSpec, sources: &[&str], harvested: &[Slots]) -> (Vec<Vec<PyVal>>, usize, InputCounts) {
+fn gen_cases_tail(
+    spec: &ReviewSpec,
+    sources: &[&str],
+    harvested: &[Slots],
+) -> (Vec<Vec<PyVal>>, usize, InputCounts) {
     let (cases, large_from, counts, _) = gen_cases_soft(spec, sources, harvested);
     (cases, large_from, counts)
 }
@@ -1673,10 +1843,15 @@ fn gen_cases_soft(
     harvested: &[Slots],
 ) -> (Vec<Vec<PyVal>>, usize, InputCounts, Vec<usize>) {
     let look = Lookup::new(spec);
-    let pools: Vec<ElemPool> =
-        spec.args.iter().enumerate().map(|(i, t)| elem_pool(sources, *t, dom(spec, i))).collect();
-    let per_arg: Vec<(Vec<PyVal>, usize)> =
-        (0..spec.args.len()).map(|i| arg_values(spec, i, sources, &pools[i])).collect();
+    let pools: Vec<ElemPool> = spec
+        .args
+        .iter()
+        .enumerate()
+        .map(|(i, t)| elem_pool(sources, *t, dom(spec, i)))
+        .collect();
+    let per_arg: Vec<(Vec<PyVal>, usize)> = (0..spec.args.len())
+        .map(|i| arg_values(spec, i, sources, &pools[i]))
+        .collect();
     let mut soft: Vec<usize> = Vec::new();
     let mut cases: Vec<Vec<PyVal>> = Vec::new();
     let mut counts = InputCounts::default();
@@ -1780,8 +1955,13 @@ fn gen_cases_soft(
         // enumeration holds the other argument at "", so it can never reach
         // these. Rust's own case mapping is compiled in, so this is the same
         // on every host.
-        let str_args: Vec<usize> =
-            spec.args.iter().enumerate().filter(|(_, t)| **t == ArgType::Str).map(|(i, _)| i).collect();
+        let str_args: Vec<usize> = spec
+            .args
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| **t == ArgType::Str)
+            .map(|(i, _)| i)
+            .collect();
         for (x, &i) in str_args.iter().enumerate() {
             for &j in &str_args[x + 1..] {
                 for s in STR_CORNERS {
@@ -1829,11 +2009,19 @@ fn gen_cases_soft(
                         .collect();
                     v.push((f64::INFINITY, f64::NEG_INFINITY));
                     v.push((f64::NEG_INFINITY, f64::INFINITY));
-                    v.into_iter().map(|(a, b)| (PyVal::Float(a.to_bits()), PyVal::Float(b.to_bits()))).collect()
+                    v.into_iter()
+                        .map(|(a, b)| (PyVal::Float(a.to_bits()), PyVal::Float(b.to_bits())))
+                        .collect()
                 }
                 _ => unreachable!(),
             };
-            let idx: Vec<usize> = spec.args.iter().enumerate().filter(|(_, t)| **t == ty).map(|(i, _)| i).collect();
+            let idx: Vec<usize> = spec
+                .args
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| **t == ty)
+                .map(|(i, _)| i)
+                .collect();
             for (x, &i) in idx.iter().enumerate() {
                 for &j in &idx[x + 1..] {
                     for (l, r) in &pairs {
@@ -1860,8 +2048,13 @@ fn gen_cases_soft(
     // covers only the first corners. A combination that runs out of the step
     // budget cannot end the review: these inputs are judged like the large
     // corners.
-    let crossable: Vec<usize> =
-        spec.args.iter().enumerate().filter(|(_, t)| **t != ArgType::Bool).map(|(i, _)| i).collect();
+    let crossable: Vec<usize> = spec
+        .args
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| **t != ArgType::Bool)
+        .map(|(i, _)| i)
+        .collect();
     if crossable.len() >= 2 {
         let base: Vec<PyVal> = base_vals(spec);
         let partners: Vec<Vec<PyVal>> = (0..spec.args.len())
@@ -1916,15 +2109,25 @@ fn gen_cases_soft(
     // order (see `joint_candidates`), and the groups are combined. Bounded by
     // JOINT_CAP over the whole review; judged like the large corners.
     {
-        let groups: Vec<(Vec<usize>, Vec<Vec<PyVal>>)> = [ArgType::Int, ArgType::Float, ArgType::Str]
-            .into_iter()
-            .filter_map(|ty| {
-                let idx: Vec<usize> =
-                    spec.args.iter().enumerate().filter(|(_, t)| **t == ty).map(|(i, _)| i).collect();
-                let cands = if idx.is_empty() { Vec::new() } else { joint_candidates(sources, ty, idx.len()) };
-                (!cands.is_empty()).then_some((idx, cands))
-            })
-            .collect();
+        let groups: Vec<(Vec<usize>, Vec<Vec<PyVal>>)> =
+            [ArgType::Int, ArgType::Float, ArgType::Str]
+                .into_iter()
+                .filter_map(|ty| {
+                    let idx: Vec<usize> = spec
+                        .args
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, t)| **t == ty)
+                        .map(|(i, _)| i)
+                        .collect();
+                    let cands = if idx.is_empty() {
+                        Vec::new()
+                    } else {
+                        joint_candidates(sources, ty, idx.len())
+                    };
+                    (!cands.is_empty()).then_some((idx, cands))
+                })
+                .collect();
         let joined: usize = groups.iter().map(|(idx, _)| idx.len()).sum();
         if joined >= 2 {
             // Each group keeps as many candidates as lets the product of the
@@ -1977,7 +2180,12 @@ fn gen_cases_soft(
 
     let mut rng = seed_rng(spec.seed);
     for _ in 0..spec.n {
-        let c: Vec<PyVal> = spec.args.iter().enumerate().map(|(i, t)| gen_in(&mut rng, *t, dom(spec, i))).collect();
+        let c: Vec<PyVal> = spec
+            .args
+            .iter()
+            .enumerate()
+            .map(|(i, t)| gen_in(&mut rng, *t, dom(spec, i)))
+            .collect();
         if seen.insert(key(&c)) {
             cases.push(c);
             counts.random += 1;
@@ -1995,7 +2203,10 @@ fn gen_cases_soft(
         .args
         .iter()
         .enumerate()
-        .map(|(i, t)| matches!(t, ArgType::ListInt | ArgType::Dict) || (*t == ArgType::ListStr && !pools[i].strs.is_empty()))
+        .map(|(i, t)| {
+            matches!(t, ArgType::ListInt | ArgType::Dict)
+                || (*t == ArgType::ListStr && !pools[i].strs.is_empty())
+        })
         .collect();
     if wide.iter().any(|w| *w) {
         let mut rng = wide_rng(spec.seed);
@@ -2007,7 +2218,8 @@ fn gen_cases_soft(
                 .enumerate()
                 .map(|(i, t)| {
                     let d = dom(spec, i);
-                    gen_wide(&mut rng, *t, d, &pools[i], &mut allowance).unwrap_or_else(|| gen_in(&mut rng, *t, d))
+                    gen_wide(&mut rng, *t, d, &pools[i], &mut allowance)
+                        .unwrap_or_else(|| gen_in(&mut rng, *t, d))
                 })
                 .collect();
             if look.case(&c) && seen.insert(key(&c)) {
@@ -2025,7 +2237,7 @@ fn gen_cases_soft(
     // &str (PyO3) rejects every one of them: the difference is real and still
     // counted, but an ordinary difference, when there is one, comes first and
     // is the headline. Path A step 2 finding (DECISIONS #34).
-    if spec.args.iter().any(|t| *t == ArgType::Str) {
+    if spec.args.contains(&ArgType::Str) {
         for base in flag_bases(spec) {
             for (i, ty) in spec.args.iter().enumerate() {
                 if *ty != ArgType::Str {
@@ -2120,7 +2332,11 @@ fn gen_cases_soft(
     // parser on a long real file) is "not judged at this input", counted and
     // printed, and the review goes on; `--budget` judges it. Unconstrained and
     // other domains keep "exhaustion ends the review" as before.
-    if spec.domains.iter().any(|d| matches!(d, Domain::OneOf { .. })) {
+    if spec
+        .domains
+        .iter()
+        .any(|d| matches!(d, Domain::OneOf { .. }))
+    {
         soft = (0..large_from).collect();
     } else {
         // Literal-aimed lists and dicts may hold a value outside the envelope
@@ -2153,12 +2369,20 @@ fn flag_bases(spec: &ReviewSpec) -> Vec<Vec<PyVal>> {
     // one-flag base. Path A step 3, corpus case 095.
     if spec.args.iter().filter(|t| **t == ArgType::Bool).count() >= 2 {
         out.push(
-            base.iter().zip(&spec.args).map(|(v, t)| if *t == ArgType::Bool { PyVal::Bool(true) } else { v.clone() }).collect(),
+            base.iter()
+                .zip(&spec.args)
+                .map(|(v, t)| {
+                    if *t == ArgType::Bool {
+                        PyVal::Bool(true)
+                    } else {
+                        v.clone()
+                    }
+                })
+                .collect(),
         );
     }
     out
 }
-
 
 // ---------- input domains (0.23.0) ----------
 //
@@ -2184,7 +2408,9 @@ fn in_domain(v: &PyVal, d: &Domain) -> bool {
         (Domain::IntRange(lo, hi), PyVal::ListInt(xs)) => xs.iter().all(|x| lo <= x && x <= hi),
         (Domain::OneOf { values, .. }, PyVal::Str(s)) => values.iter().any(|x| x == s),
         (Domain::OneOf { .. }, PyVal::StrUnits(_)) => false,
-        (Domain::OneOf { values, .. }, PyVal::ListStr(xs)) => xs.iter().all(|s| values.iter().any(|x| x == s)),
+        (Domain::OneOf { values, .. }, PyVal::ListStr(xs)) => {
+            xs.iter().all(|s| values.iter().any(|x| x == s))
+        }
         (Domain::Ascii, PyVal::Str(s)) => s.is_ascii(),
         (Domain::Ascii, PyVal::StrUnits(u)) => u.iter().all(|c| *c < 0x80),
         (Domain::Ascii, PyVal::ListStr(xs)) => xs.iter().all(|s| s.is_ascii()),
@@ -2245,13 +2471,19 @@ fn default_in(ty: ArgType, d: &Domain) -> PyVal {
     match (ty, d) {
         (ArgType::Int, Domain::IntRange(lo, hi)) => PyVal::Int(if *lo > 0 { *lo } else { *hi }),
         (ArgType::Str, Domain::OneChar) => PyVal::Str("a".into()),
-        (ArgType::Str, Domain::OneOf { values, .. }) if !values.is_empty() => PyVal::Str(values[0].clone()),
+        (ArgType::Str, Domain::OneOf { values, .. }) if !values.is_empty() => {
+            PyVal::Str(values[0].clone())
+        }
         _ => v,
     }
 }
 
 fn base_vals(spec: &ReviewSpec) -> Vec<PyVal> {
-    spec.args.iter().enumerate().map(|(i, t)| default_in(*t, dom(spec, i))).collect()
+    spec.args
+        .iter()
+        .enumerate()
+        .map(|(i, t)| default_in(*t, dom(spec, i)))
+        .collect()
 }
 
 /// Corners for one argument: the unconstrained corners that fall inside the
@@ -2262,14 +2494,43 @@ fn domain_corners(ty: ArgType, d: &Domain) -> Vec<PyVal> {
     if *d == Domain::Any {
         return boundary_cases(ty);
     }
-    let mut v: Vec<PyVal> = boundary_cases(ty).into_iter().filter(|x| in_domain(x, d)).collect();
+    let mut v: Vec<PyVal> = boundary_cases(ty)
+        .into_iter()
+        .filter(|x| in_domain(x, d))
+        .collect();
     let strs = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect::<Vec<String>>();
-    const ASCII: &[&str] = &["a", "A", "0", " ", "\t", "\n", "\x7f", "Hello, World!", "  x  ", "-12"];
-    const ONE: &[&str] = &["a", "A", "z", "0", " ", "\n", "é", "ß", "İ", "ǅ", "\u{3000}", "٣", "ﬁ", "😀"];
+    const ASCII: &[&str] = &[
+        "a",
+        "A",
+        "0",
+        " ",
+        "\t",
+        "\n",
+        "\x7f",
+        "Hello, World!",
+        "  x  ",
+        "-12",
+    ];
+    const ONE: &[&str] = &[
+        "a", "A", "z", "0", " ", "\n", "é", "ß", "İ", "ǅ", "\u{3000}", "٣", "ﬁ", "😀",
+    ];
     match (ty, d) {
         (ArgType::Int, &Domain::IntRange(lo, hi)) => {
-            let near = [Some(lo), lo.checked_add(1), hi.checked_sub(1), Some(hi), Some(0), Some(1), Some(-1)];
-            v.extend(near.into_iter().flatten().filter(|x| lo <= *x && *x <= hi).map(PyVal::Int));
+            let near = [
+                Some(lo),
+                lo.checked_add(1),
+                hi.checked_sub(1),
+                Some(hi),
+                Some(0),
+                Some(1),
+                Some(-1),
+            ];
+            v.extend(
+                near.into_iter()
+                    .flatten()
+                    .filter(|x| lo <= *x && *x <= hi)
+                    .map(PyVal::Int),
+            );
         }
         (ArgType::ListInt, &Domain::IntRange(lo, hi)) => {
             for xs in [vec![lo], vec![hi], vec![lo, hi], vec![hi, lo], vec![lo, lo]] {
@@ -2279,12 +2540,26 @@ fn domain_corners(ty: ArgType, d: &Domain) -> Vec<PyVal> {
         (ArgType::Str, Domain::Ascii) => v.extend(ASCII.iter().map(|s| PyVal::Str(s.to_string()))),
         (ArgType::Str, Domain::OneChar) => v.extend(ONE.iter().map(|s| PyVal::Str(s.to_string()))),
         (ArgType::ListStr, Domain::Ascii) => {
-            for xs in [&["a"][..], &["b", "a"], &["A", "a"], &["a", "a"], &[" a", "a"]] {
+            for xs in [
+                &["a"][..],
+                &["b", "a"],
+                &["A", "a"],
+                &["a", "a"],
+                &[" a", "a"],
+            ] {
                 v.push(PyVal::ListStr(strs(xs)));
             }
         }
         (ArgType::ListStr, Domain::OneChar) => {
-            for xs in [&["a"][..], &["b", "a"], &["A", "a"], &["a", "a"], &["é"], &["ß", "S"], &["٣", "3"]] {
+            for xs in [
+                &["a"][..],
+                &["b", "a"],
+                &["A", "a"],
+                &["a", "a"],
+                &["é"],
+                &["ß", "S"],
+                &["٣", "3"],
+            ] {
                 v.push(PyVal::ListStr(strs(xs)));
             }
         }
@@ -2297,7 +2572,12 @@ fn domain_corners(ty: ArgType, d: &Domain) -> Vec<PyVal> {
         (ArgType::ListStr, Domain::OneOf { values, .. }) if !values.is_empty() => {
             let a = values[0].clone();
             let b = values[values.len() - 1].clone();
-            for xs in [vec![a.clone()], vec![a.clone(), b.clone()], vec![b.clone(), a.clone()], vec![a.clone(), a]] {
+            for xs in [
+                vec![a.clone()],
+                vec![a.clone(), b.clone()],
+                vec![b.clone(), a.clone()],
+                vec![a.clone(), a],
+            ] {
                 v.push(PyVal::ListStr(xs));
             }
             // Every value on its own in a list, under the same cap as a
@@ -2375,17 +2655,26 @@ fn int_in(rng: &mut Rng, lo: i64, hi: i64) -> i64 {
 /// A random value inside the domain, drawn from the same seeded stream.
 fn gen_in(rng: &mut Rng, ty: ArgType, d: &Domain) -> PyVal {
     fn str_in(rng: &mut Rng, d: &Domain) -> String {
-        if let Domain::OneOf { values, .. } = d {
-            if !values.is_empty() {
-                return values[(rng.next() % values.len() as u64) as usize].clone();
-            }
+        if let Domain::OneOf { values, .. } = d
+            && !values.is_empty()
+        {
+            return values[(rng.next() % values.len() as u64) as usize].clone();
         }
         let s = match gen_arg(rng, ArgType::Str) {
             PyVal::Str(s) => s,
             _ => unreachable!(),
         };
         match d {
-            Domain::Ascii => s.chars().map(|c| if c.is_ascii() { c } else { char::from((c as u32 % 0x80) as u8) }).collect(),
+            Domain::Ascii => s
+                .chars()
+                .map(|c| {
+                    if c.is_ascii() {
+                        c
+                    } else {
+                        char::from((c as u32 % 0x80) as u8)
+                    }
+                })
+                .collect(),
             Domain::OneChar => {
                 let cs: Vec<char> = s.chars().collect();
                 if cs.is_empty() {
@@ -2428,9 +2717,21 @@ mod generation_tests {
         } else {
             "import sys, warnings\nwarnings.simplefilter('ignore')\nfor e in sys.argv[1:]:\n    v = eval(e)\n    if isinstance(v, bytes):\n        print('bytes')\n        continue\n    try:\n        print('s' + v.encode('utf-8').hex())\n    except UnicodeEncodeError:\n        print('unencodable')\n"
         };
-        let out = evaluator_command().arg("-c").arg(body).args(exprs).output().expect("python3 runs");
-        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-        String::from_utf8_lossy(&out.stdout).lines().map(|l| l.to_string()).collect()
+        let out = evaluator_command()
+            .arg("-c")
+            .arg(body)
+            .args(exprs)
+            .output()
+            .expect("python3 runs");
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(|l| l.to_string())
+            .collect()
     }
 
     fn hex_of(s: &str) -> String {
@@ -2442,12 +2743,51 @@ mod generation_tests {
     #[test]
     fn string_literals_decode_as_python_does() {
         let lits: &[&str] = &[
-            r#""plain""#, r#"'it\'s'"#, r#""say \"hi\"""#, r#""a\\b""#, r#""\a\b\f\n\r\t\v""#, r#""\0""#, r#""\033""#,
-            r#""\7""#, r#""\18""#, r#""\101""#, r#""\1011""#, r#""\400""#, r#""\777""#, r#""\8\9""#, r#""\x41\xe9""#,
-            r#""\u00e9\u20ac""#, r#""\U0001f600""#, r#""\d+\.\w""#, r#""\ ""#, r#""\N{BULLET}""#, r#""x\N{LATIN SMALL LETTER A}y""#,
-            r#""\ud800""#, r#""\udfff!""#, r#"r"\d\n""#, r#"R"\t""#, r#"u"\t""#, r#"U"\x41""#, r#"f"\t""#, r#"F"\x41""#,
-            r#"rf"\t""#, r#"fr"\t""#, r#"Rf"\t""#, r#"fR"\t""#, r#"RF"\033""#, r#"b"\t""#, r#"B"x""#, r#"rb"\d""#,
-            r#"br"\d""#, r#"Rb"\d""#, r#"bR"\d""#, r#"BR"\d""#, r#""é ß 😀""#, r#"'\''"#, r#""\"""#, r#"r"\"""#,
+            r#""plain""#,
+            r#"'it\'s'"#,
+            r#""say \"hi\"""#,
+            r#""a\\b""#,
+            r#""\a\b\f\n\r\t\v""#,
+            r#""\0""#,
+            r#""\033""#,
+            r#""\7""#,
+            r#""\18""#,
+            r#""\101""#,
+            r#""\1011""#,
+            r#""\400""#,
+            r#""\777""#,
+            r#""\8\9""#,
+            r#""\x41\xe9""#,
+            r#""\u00e9\u20ac""#,
+            r#""\U0001f600""#,
+            r#""\d+\.\w""#,
+            r#""\ ""#,
+            r#""\N{BULLET}""#,
+            r#""x\N{LATIN SMALL LETTER A}y""#,
+            r#""\ud800""#,
+            r#""\udfff!""#,
+            r#"r"\d\n""#,
+            r#"R"\t""#,
+            r#"u"\t""#,
+            r#"U"\x41""#,
+            r#"f"\t""#,
+            r#"F"\x41""#,
+            r#"rf"\t""#,
+            r#"fr"\t""#,
+            r#"Rf"\t""#,
+            r#"fR"\t""#,
+            r#"RF"\033""#,
+            r#"b"\t""#,
+            r#"B"x""#,
+            r#"rb"\d""#,
+            r#"br"\d""#,
+            r#"Rb"\d""#,
+            r#"bR"\d""#,
+            r#"BR"\d""#,
+            r#""é ß 😀""#,
+            r#"'\''"#,
+            r#""\"""#,
+            r#"r"\"""#,
         ];
         let want = python(lits, false);
         assert_eq!(want.len(), lits.len());
@@ -2464,18 +2804,40 @@ mod generation_tests {
 
     #[test]
     fn a_name_before_a_quote_is_not_a_prefix() {
-        assert_eq!(scan_str_literals("y = x or\"\\t\"\n"), vec!["\t".to_string()]);
-        assert_eq!(scan_str_literals("y = x if b else'\\033'\n"), vec!["\u{1b}".to_string()]);
+        assert_eq!(
+            scan_str_literals("y = x or\"\\t\"\n"),
+            vec!["\t".to_string()]
+        );
+        assert_eq!(
+            scan_str_literals("y = x if b else'\\033'\n"),
+            vec!["\u{1b}".to_string()]
+        );
         // A malformed escape drops only its own literal.
-        assert_eq!(scan_str_literals("a = '\\xZZ'; b = 'kept'\n"), vec!["kept".to_string()]);
+        assert_eq!(
+            scan_str_literals("a = '\\xZZ'; b = 'kept'\n"),
+            vec!["kept".to_string()]
+        );
     }
 
     // Float literals are found in every form and have the bits Python gives
     // them.
     #[test]
     fn float_literals_are_scanned_in_every_form() {
-        let lits: &[&str] =
-            &["1.5", ".5", "5.", "1e-9", "1E9", "2.5e3", "1_000.25", "1e+2", "0.1", "1e300", "3.14159", "1_0e1_0", "0.30000000000000004"];
+        let lits: &[&str] = &[
+            "1.5",
+            ".5",
+            "5.",
+            "1e-9",
+            "1E9",
+            "2.5e3",
+            "1_000.25",
+            "1e+2",
+            "0.1",
+            "1e300",
+            "3.14159",
+            "1_0e1_0",
+            "0.30000000000000004",
+        ];
         let want = python(lits, true);
         for (lit, want) in lits.iter().zip(&want) {
             let got = scan_float_literals(&format!("if x >= {lit}:\n    pass\n"));
@@ -2484,10 +2846,26 @@ mod generation_tests {
         }
         // Not floats: ints, hex, names with digits, attribute access, an
         // imaginary literal, an infinite value.
-        for src in ["x = 100", "x = 0x1e5", "x1e5 = 2", "v2.e3", "x = 1.5j", "x = 1e999", "x = 0b101", "e5 = 1"] {
-            assert!(scan_float_literals(src).is_empty(), "{src}: {:?}", scan_float_literals(src));
+        for src in [
+            "x = 100",
+            "x = 0x1e5",
+            "x1e5 = 2",
+            "v2.e3",
+            "x = 1.5j",
+            "x = 1e999",
+            "x = 0b101",
+            "e5 = 1",
+        ] {
+            assert!(
+                scan_float_literals(src).is_empty(),
+                "{src}: {:?}",
+                scan_float_literals(src)
+            );
         }
-        assert_eq!(scan_float_literals("a = [1.5, 2.5e1]; b = x-0.25"), vec![1.5, 25.0, 0.25]);
+        assert_eq!(
+            scan_float_literals("a = [1.5, 2.5e1]; b = x-0.25"),
+            vec![1.5, 25.0, 0.25]
+        );
     }
 
     #[test]
@@ -2497,14 +2875,21 @@ mod generation_tests {
         let floats = float_literal_targets("return x >= 100 or x == 0.5\n");
         let has = |f: f64| floats.contains(&f.to_bits());
         for f in [0.5, -0.5, 100.0, -100.0] {
-            assert!(has(f) && has(f.next_up()) && has(f.next_down()), "{f} and its neighbours: {floats:?}");
+            assert!(
+                has(f) && has(f.next_up()) && has(f.next_down()),
+                "{f} and its neighbours: {floats:?}"
+            );
         }
         // An int float64 cannot hold exactly is not offered as a float.
         assert!(float_literal_targets("x = 9007199254740993\n").is_empty());
         // The widest literal has no +1 and its negative has no -1: nothing
         // wraps.
         let edge = int_literal_targets(&format!("x = {}\n", LITERAL_INT_CAP));
-        assert!(edge.contains(&i64::MAX) && edge.contains(&-LITERAL_INT_CAP) && edge.contains(&(i64::MIN + 1)));
+        assert!(
+            edge.contains(&i64::MAX)
+                && edge.contains(&-LITERAL_INT_CAP)
+                && edge.contains(&(i64::MIN + 1))
+        );
     }
 
     // The picks of a sampled value set, computed in 128 bits, are what exact
@@ -2526,14 +2911,20 @@ mod generation_tests {
                 // this is the input that used to depend on the host.
                 let wrapped = ((k as u32).wrapping_mul(n as u32 - 1) / (slots as u32 - 1)) as usize;
                 if (k as u128 * (n as u128 - 1)) > u32::MAX as u128 {
-                    assert_ne!(got, wrapped, "k {k}, n {n}: a 32-bit product would have agreed by accident");
+                    assert_ne!(
+                        got, wrapped,
+                        "k {k}, n {n}: a 32-bit product would have agreed by accident"
+                    );
                 }
             }
         }
         let values: Vec<String> = (0..100_500).map(|i| i.to_string()).collect();
         let picks: Vec<&String> = value_set_picks(&values).collect();
         assert_eq!(picks.len(), VALUE_SET_ALL);
-        assert_eq!((picks[0].as_str(), picks[VALUE_SET_ALL - 1].as_str()), ("0", "100499"));
+        assert_eq!(
+            (picks[0].as_str(), picks[VALUE_SET_ALL - 1].as_str()),
+            ("0", "100499")
+        );
         assert_eq!(picks[50_000].as_str(), "50250");
     }
 
@@ -2562,7 +2953,10 @@ mod generation_tests {
             if let Some(pos) = cases[at..].iter().position(|x| *x == c) {
                 at += pos + 1;
             } else {
-                assert!(cases[..at].contains(&c), "random case {c:?} is missing or out of order");
+                assert!(
+                    cases[..at].contains(&c),
+                    "random case {c:?} is missing or out of order"
+                );
             }
         }
         // Wide and cross cases sit before the tail and cannot end a review.
@@ -2575,10 +2969,20 @@ mod generation_tests {
         assert!(wide.len() > 30, "only {} lists leave -20..20", wide.len());
         for k in &wide {
             let costly = costly_elements(&cases[*k]);
-            assert!(soft.contains(k) || !costly, "case {k} {:?} could end the review", cases[*k]);
+            assert!(
+                soft.contains(k) || !costly,
+                "case {k} {:?} could end the review",
+                cases[*k]
+            );
         }
-        assert!(soft.windows(2).all(|w| w[0] < w[1]), "soft indices are sorted and distinct");
-        assert_eq!(counts.corner + counts.literal + counts.random, cases.len() as u32);
+        assert!(
+            soft.windows(2).all(|w| w[0] < w[1]),
+            "soft indices are sorted and distinct"
+        );
+        assert_eq!(
+            counts.corner + counts.literal + counts.random,
+            cases.len() as u32
+        );
         // Same spec, same list: no hidden state.
         assert_eq!(gen_cases_soft(&spec, &[src], &[]).0, cases);
     }
@@ -2664,20 +3068,27 @@ impl ReviewVerdict {
     }
     fn value(&self) -> Value {
         match self {
-            ReviewVerdict::Equivalent { n, not_judged } => {
-                Value::Array(vec![Value::Uint(0), Value::Uint(*n as u64), Value::Uint(*not_judged as u64)])
-            }
-            ReviewVerdict::Counterexample { input, candidate, reference, judged, disagreeing, stopped } => {
-                Value::Array(vec![
-                    Value::Uint(1),
-                    Value::Text(input.clone()),
-                    Value::Text(candidate.clone()),
-                    Value::Text(reference.clone()),
-                    Value::Uint(*judged as u64),
-                    Value::Uint(*disagreeing as u64),
-                    Value::Text(stopped.clone()),
-                ])
-            }
+            ReviewVerdict::Equivalent { n, not_judged } => Value::Array(vec![
+                Value::Uint(0),
+                Value::Uint(*n as u64),
+                Value::Uint(*not_judged as u64),
+            ]),
+            ReviewVerdict::Counterexample {
+                input,
+                candidate,
+                reference,
+                judged,
+                disagreeing,
+                stopped,
+            } => Value::Array(vec![
+                Value::Uint(1),
+                Value::Text(input.clone()),
+                Value::Text(candidate.clone()),
+                Value::Text(reference.clone()),
+                Value::Uint(*judged as u64),
+                Value::Uint(*disagreeing as u64),
+                Value::Text(stopped.clone()),
+            ]),
             ReviewVerdict::Error { reason } => {
                 Value::Array(vec![Value::Uint(2), Value::Text(reason.clone())])
             }
@@ -2700,7 +3111,12 @@ pub struct Disagreement {
 /// the judged inputs disagreed, and where the run stopped if it stopped early.
 pub fn disagreements_note(v: &ReviewVerdict) -> String {
     match v {
-        ReviewVerdict::Counterexample { judged, disagreeing, stopped, .. } => {
+        ReviewVerdict::Counterexample {
+            judged,
+            disagreeing,
+            stopped,
+            ..
+        } => {
             let mut s = format!("disagreements: {disagreeing} of {judged} judged inputs");
             if !stopped.is_empty() {
                 s.push_str(&format!(" (stopped: {stopped})"));
@@ -2719,7 +3135,10 @@ pub fn not_judged_note(k: u32) -> String {
     } else {
         // Large-magnitude corners, or the project's own (harvested) values,
         // on which a side ran out of the step budget.
-        format!("; {k} large or costly input{} not judged (step budget)", if k == 1 { "" } else { "s" })
+        format!(
+            "; {k} large or costly input{} not judged (step budget)",
+            if k == 1 { "" } else { "s" }
+        )
     }
 }
 
@@ -2822,25 +3241,38 @@ impl ReviewReceipt {
             (8, Value::Uint(self.seed)),
             (
                 9,
-                Value::Array(vec![
-                    Value::Uint(self.inputs.corner as u64),
-                    Value::Uint(self.inputs.literal as u64),
-                    Value::Uint(self.inputs.random as u64),
-                    Value::Uint(self.inputs.harvested as u64),
-                ]
-                .into_iter()
-                // Only under input domains, so other receipts keep their bytes.
-                .chain((self.inputs.out_of_domain > 0 || self.inputs.given > 0).then(|| Value::Uint(self.inputs.out_of_domain as u64)))
-                // Only with given inputs, so other receipts keep their bytes.
-                .chain((self.inputs.given > 0).then(|| Value::Uint(self.inputs.given as u64)))
-                .collect()),
+                Value::Array(
+                    vec![
+                        Value::Uint(self.inputs.corner as u64),
+                        Value::Uint(self.inputs.literal as u64),
+                        Value::Uint(self.inputs.random as u64),
+                        Value::Uint(self.inputs.harvested as u64),
+                    ]
+                    .into_iter()
+                    // Only under input domains, so other receipts keep their bytes.
+                    .chain(
+                        (self.inputs.out_of_domain > 0 || self.inputs.given > 0)
+                            .then_some(Value::Uint(self.inputs.out_of_domain as u64)),
+                    )
+                    // Only with given inputs, so other receipts keep their bytes.
+                    .chain((self.inputs.given > 0).then_some(Value::Uint(self.inputs.given as u64)))
+                    .collect(),
+                ),
             ),
             (10, Value::Uint(self.exceptions as u64)),
             (11, Value::Text(self.tier.clone())),
         ]
         .into_iter()
         // Only with per-side options, so every other receipt keeps its bytes.
-        .chain(self.sides.as_ref().map(|s| (12, Value::Array(vec![Value::Text(s.reference.clone()), Value::Text(s.candidate.clone())]))))
+        .chain(self.sides.as_ref().map(|s| {
+            (
+                12,
+                Value::Array(vec![
+                    Value::Text(s.reference.clone()),
+                    Value::Text(s.candidate.clone()),
+                ]),
+            )
+        }))
         .collect();
         cbor::to_bytes(&Value::Map(entries))
     }
@@ -2936,11 +3368,25 @@ def _emit(s):
 /// other's arguments, return values or loaded modules. The driver loads only
 /// its own side's file and reports one outcome line per input, then an end
 /// line; the comparison is done by the caller, on the reported bytes.
-fn driver_source(is_cand: bool, cand: &Path, refr: &Path, own_sha256: &[u8; 32], spec: &ReviewSpec, cases: &[Vec<PyVal>], large_from: usize, soft: &[usize], sides: Option<&Sides>) -> String {
+fn driver_source(
+    is_cand: bool,
+    cand: &Path,
+    refr: &Path,
+    own_sha256: &[u8; 32],
+    spec: &ReviewSpec,
+    cases: &[Vec<PyVal>],
+    large_from: usize,
+    soft: &[usize],
+    sides: Option<&Sides>,
+) -> String {
     // Only with per-side options: without them the driver is the text it always was.
     let sides_block = match sides {
         Some(s) => {
-            let names: Vec<String> = s.versions_of.iter().map(|n| format!("'{}'", hex(n.as_bytes()))).collect();
+            let names: Vec<String> = s
+                .versions_of
+                .iter()
+                .map(|n| format!("'{}'", hex(n.as_bytes())))
+                .collect();
             SIDES_BLOCK.replace("@NAMES@", &names.join(", "))
         }
         None => String::new(),
@@ -2975,8 +3421,11 @@ fn driver_source(is_cand: bool, cand: &Path, refr: &Path, own_sha256: &[u8; 32],
     // follows `import math as m` / `from math import x as y`; a libm call
     // hidden in a helper or `(n / 2) ** 2` without a float literal is not
     // seen (DECISIONS #17).
-    let libm = if spec.same_host { String::new() } else { format!(
-        r#"import ast as _ast, sys as _sys
+    let libm = if spec.same_host {
+        String::new()
+    } else {
+        format!(
+            r#"import ast as _ast, sys as _sys
 _EXACT = {{'sqrt', 'fabs', 'floor', 'ceil', 'trunc', 'copysign', 'fmod', 'modf', 'frexp', 'ldexp', 'fsum',
           'isqrt', 'gcd', 'lcm', 'factorial', 'comb', 'perm', 'isfinite', 'isnan', 'isinf'}}
 _LIBM = ', a maths-library result whose last bit is not reproducible across hosts'
@@ -3014,13 +3463,14 @@ for _p in ({cand:?}, {refr:?}):
     if _w:
         _emit('__REFUSED__\t' + _w); _stop()
 "#,
-        fn = spec.func,
-        cand = cand,
-        refr = refr,
-    ) };
+            fn = spec.func,
+            cand = cand,
+            refr = refr,
+        )
+    };
     // Same-host tier: both cross-host float refusals (libm above, the closure
     // check here) are lifted; nothing else is.
-    let admis = if !spec.same_host && spec.args.iter().any(|a| *a == ArgType::Float) {
+    let admis = if !spec.same_host && spec.args.contains(&ArgType::Float) {
         format!(
             r#"import ast as _ast, sys as _sys
 def _bad(_path):
@@ -3064,7 +3514,11 @@ for _p in ({cand:?}, {refr:?}):
     } else {
         String::new()
     };
-    let (own, name, side) = if is_cand { (cand, "cand", "candidate") } else { (refr, "ref", "reference") };
+    let (own, name, side) = if is_cand {
+        (cand, "cand", "candidate")
+    } else {
+        (refr, "ref", "reference")
+    };
     format!(
         r#"import importlib.util as u
 import struct
@@ -3293,13 +3747,17 @@ pub fn review_limited(
     review_with_inputs(candidate_path, reference_path, spec, &[], safety_secs)
 }
 
-
 /// Resolve every `str[in ...]` domain in `spec` from the candidate's own code
 /// (0.24.0), in a separate evaluator run with the same package context the
 /// review uses. A name that cannot be resolved, or that is not a non-empty
 /// list, tuple, set or dict of strings, is an error naming the source: never a
 /// silent fallback to unconstrained inputs.
-fn resolve_value_sets(cand: &Path, spec: &ReviewSpec, safety_secs: u64, python: Option<&Path>) -> Result<ReviewSpec, String> {
+fn resolve_value_sets(
+    cand: &Path,
+    spec: &ReviewSpec,
+    safety_secs: u64,
+    python: Option<&Path>,
+) -> Result<ReviewSpec, String> {
     let sources: Vec<String> = spec
         .domains
         .iter()
@@ -3360,18 +3818,29 @@ for i, src in enumerate(sys.argv[2:]):
     let path = dir.0.join("equiv_vs.py");
     std::fs::write(&path, SCRIPT).map_err(|e| format!("value-set resolver: {e}"))?;
     let mut cmd = evaluator_command_for(python);
-    cmd.arg(&path).arg(cand).args(&sources).env("PYTHONHASHSEED", "0").env("PYTHONDONTWRITEBYTECODE", "1");
+    cmd.arg(&path)
+        .arg(cand)
+        .args(&sources)
+        .env("PYTHONHASHSEED", "0")
+        .env("PYTHONDONTWRITEBYTECODE", "1");
     let out = run_watched(cmd, std::time::Duration::from_secs(safety_secs));
     drop(dir);
-    let out = out
-        .map_err(|e| not_runnable(python, &e))?
-        .ok_or_else(|| format!("resolving the input domains {} ran past {safety_secs}s", sources.join(", ")))?;
+    let out = out.map_err(|e| not_runnable(python, &e))?.ok_or_else(|| {
+        format!(
+            "resolving the input domains {} ran past {safety_secs}s",
+            sources.join(", ")
+        )
+    })?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let mut resolved: Vec<Option<Vec<String>>> = vec![None; sources.len()];
     for line in stdout.lines() {
-        let Some(rest) = line.strip_prefix("__VS__\t") else { continue };
+        let Some(rest) = line.strip_prefix("__VS__\t") else {
+            continue;
+        };
         let mut f = rest.splitn(3, '\t');
-        let (Some(i), Some(kind), Some(body)) = (f.next(), f.next(), f.next()) else { continue };
+        let (Some(i), Some(kind), Some(body)) = (f.next(), f.next(), f.next()) else {
+            continue;
+        };
         let Ok(i) = i.parse::<usize>() else { continue };
         if i >= sources.len() {
             continue;
@@ -3380,38 +3849,51 @@ for i, src in enumerate(sys.argv[2:]):
             "OK" => {
                 let mut vals = Vec::new();
                 for h in body.split(',') {
-                    let bytes: Option<Vec<u8>> =
-                        (0..h.len()).step_by(2).map(|k| h.get(k..k + 2).and_then(|b| u8::from_str_radix(b, 16).ok())).collect();
+                    let bytes: Option<Vec<u8>> = (0..h.len())
+                        .step_by(2)
+                        .map(|k| h.get(k..k + 2).and_then(|b| u8::from_str_radix(b, 16).ok()))
+                        .collect();
                     match bytes.and_then(|b| String::from_utf8(b).ok()) {
                         Some(v) => vals.push(v),
-                        None => return Err(format!("input domain str[in {}]: a value is not valid Unicode text", sources[i])),
+                        None => {
+                            return Err(format!(
+                                "input domain str[in {}]: a value is not valid Unicode text",
+                                sources[i]
+                            ));
+                        }
                     }
                 }
                 resolved[i] = Some(vals);
             }
-            _ => return Err(format!("could not resolve the input domain str[in {}]: {body}", sources[i])),
+            _ => {
+                return Err(format!(
+                    "could not resolve the input domain str[in {}]: {body}",
+                    sources[i]
+                ));
+            }
         }
     }
     let mut out_spec = spec.clone();
     let mut k = 0;
     for d in out_spec.domains.iter_mut() {
-        if let Domain::OneOf { source, values } = d {
-            if values.is_empty() {
-                match resolved.get(k).cloned().flatten() {
-                    Some(v) => *values = v,
-                    None => {
-                        let err = String::from_utf8_lossy(&out.stderr);
-                        let last = err.lines().last().unwrap_or("no output").to_string();
-                        return Err(format!("could not resolve the input domain str[in {source}]: {last}"));
-                    }
+        if let Domain::OneOf { source, values } = d
+            && values.is_empty()
+        {
+            match resolved.get(k).cloned().flatten() {
+                Some(v) => *values = v,
+                None => {
+                    let err = String::from_utf8_lossy(&out.stderr);
+                    let last = err.lines().last().unwrap_or("no output").to_string();
+                    return Err(format!(
+                        "could not resolve the input domain str[in {source}]: {last}"
+                    ));
                 }
-                k += 1;
             }
+            k += 1;
         }
     }
     Ok(out_spec)
 }
-
 
 /// What the inputs covered of each value set (see `value_set_coverage`).
 fn value_set_tried(spec: &ReviewSpec, cases: &[Vec<PyVal>]) -> ValueSetCoverage {
@@ -3428,10 +3910,22 @@ pub fn review_with_inputs(
     harvested: &[Slots],
     safety_secs: u64,
 ) -> Result<ReviewReceipt, SafetyStop> {
-    review_inner(candidate_path, reference_path, spec, harvested, safety_secs, None, None).map_err(|e| match e {
+    review_inner(
+        candidate_path,
+        reference_path,
+        spec,
+        harvested,
+        safety_secs,
+        None,
+        None,
+    )
+    .map_err(|e| match e {
         NoReceipt::Stopped(stop) => stop,
         // Only a review with per-side options can end this way.
-        NoReceipt::Sides(_) => SafetyStop { func: spec.func.clone(), limit_secs: safety_secs },
+        NoReceipt::Sides(_) => SafetyStop {
+            func: spec.func.clone(),
+            limit_secs: safety_secs,
+        },
     })
 }
 
@@ -3447,7 +3941,15 @@ pub fn review_with_sides(
     safety_secs: u64,
     sides: &Sides,
 ) -> Result<ReviewReceipt, NoReceipt> {
-    review_inner(candidate_path, reference_path, spec, harvested, safety_secs, Some(sides), None)
+    review_inner(
+        candidate_path,
+        reference_path,
+        spec,
+        harvested,
+        safety_secs,
+        Some(sides),
+        None,
+    )
 }
 
 /// A review over inputs the caller supplied (DECISIONS #39): exactly the
@@ -3469,7 +3971,15 @@ pub fn review_given(
     spec.n = given.cases.len() as u32;
     // No seed is used: fixed, so the same file always gives the same receipt id.
     spec.seed = 0;
-    review_inner(candidate_path, reference_path, &spec, &[], safety_secs, sides, Some(given))
+    review_inner(
+        candidate_path,
+        reference_path,
+        &spec,
+        &[],
+        safety_secs,
+        sides,
+        Some(given),
+    )
 }
 
 /// The Python `major.minor` of an interpreter (None = the default `python3`),
@@ -3479,7 +3989,10 @@ pub fn python_minor(python: Option<&Path>) -> Option<String> {
     cmd.args(["-c", "import sys; print('%d.%d' % sys.version_info[:2])"]);
     let out = run_watched(cmd, std::time::Duration::from_secs(30)).ok()??;
     let v = String::from_utf8_lossy(&out.stdout).trim().to_string();
-    let ok = out.status.success() && v.split('.').count() == 2 && v.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    let ok = out.status.success()
+        && v.split('.').count() == 2
+        && v.split('.')
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
     ok.then_some(v)
 }
 
@@ -3493,23 +4006,38 @@ fn review_inner(
     given: Option<&GivenInputs>,
 ) -> Result<ReviewReceipt, NoReceipt> {
     let orig_spec = spec;
-    let (cand_python, ref_python) = (sides.and_then(|s| s.candidate_python.as_deref()), sides.and_then(|s| s.reference_python.as_deref()));
+    let (cand_python, ref_python) = (
+        sides.and_then(|s| s.candidate_python.as_deref()),
+        sides.and_then(|s| s.reference_python.as_deref()),
+    );
     let cand_src = std::fs::read(candidate_path).unwrap_or_default();
     let ref_src = std::fs::read(reference_path).unwrap_or_default();
     let cand_text = String::from_utf8_lossy(&cand_src);
     let ref_text = String::from_utf8_lossy(&ref_src);
-    let harvested: Vec<Slots> =
-        harvested.iter().filter(|h| h.len() == spec.args.len()).cloned().collect();
+    let harvested: Vec<Slots> = harvested
+        .iter()
+        .filter(|h| h.len() == spec.args.len())
+        .cloned()
+        .collect();
     // Value-set domains are resolved first; a list that cannot be resolved is
     // "could not check", with the reason, and no input is generated.
-    let (resolved, unresolved) = match resolve_value_sets(candidate_path, spec, safety_secs, cand_python) {
-        Ok(s) => (s, None),
-        Err(reason) => (spec.clone(), Some(reason)),
-    };
+    let (resolved, unresolved) =
+        match resolve_value_sets(candidate_path, spec, safety_secs, cand_python) {
+            Ok(s) => (s, None),
+            Err(reason) => (spec.clone(), Some(reason)),
+        };
     let spec = &resolved;
     let (cases, large_from, inputs, soft) = if let Some(g) = given {
         // Every given input is judged: none is tolerated past the step budget.
-        (g.cases.clone(), g.cases.len(), InputCounts { given: g.cases.len() as u32, ..Default::default() }, Vec::new())
+        (
+            g.cases.clone(),
+            g.cases.len(),
+            InputCounts {
+                given: g.cases.len() as u32,
+                ..Default::default()
+            },
+            Vec::new(),
+        )
     } else if unresolved.is_some() {
         (Vec::new(), 0, InputCounts::default(), Vec::new())
     } else {
@@ -3520,7 +4048,13 @@ fn review_inner(
     // resolves them (its file, its interpreter). The candidate side's lists
     // are what is tried; a difference is said, and is not a failure.
     let mut side_notes: Vec<String> = Vec::new();
-    if sides.is_some() && unresolved.is_none() && spec.domains.iter().any(|d| matches!(d, Domain::OneOf { .. })) {
+    if sides.is_some()
+        && unresolved.is_none()
+        && spec
+            .domains
+            .iter()
+            .any(|d| matches!(d, Domain::OneOf { .. }))
+    {
         match resolve_value_sets(reference_path, orig_spec, safety_secs, ref_python) {
             Ok(theirs) => {
                 for (c, r) in spec.domains.iter().zip(theirs.domains.iter()) {
@@ -3546,12 +4080,32 @@ fn review_inner(
 
     let mut facts: [SideFacts; 2] = Default::default();
     let ev = match unresolved.map(|r| Err(PyFail::Msg(r))).unwrap_or_else(|| {
-        run_python(candidate_path, reference_path, spec, &cases, large_from, &soft, safety_secs, &sha256(&cand_src), &sha256(&ref_src), sides, &mut facts)
+        run_python(
+            candidate_path,
+            reference_path,
+            spec,
+            &cases,
+            large_from,
+            &soft,
+            safety_secs,
+            &sha256(&cand_src),
+            &sha256(&ref_src),
+            sides,
+            &mut facts,
+        )
     }) {
         Ok(v) => v,
-        Err(PyFail::Msg(reason)) => Evaluated { verdict: ReviewVerdict::Error { reason }, python: String::new(), exceptions: 0, disagreements: Vec::new() },
+        Err(PyFail::Msg(reason)) => Evaluated {
+            verdict: ReviewVerdict::Error { reason },
+            python: String::new(),
+            exceptions: 0,
+            disagreements: Vec::new(),
+        },
         Err(PyFail::Stopped) => {
-            return Err(NoReceipt::Stopped(SafetyStop { func: spec.func.clone(), limit_secs: safety_secs }));
+            return Err(NoReceipt::Stopped(SafetyStop {
+                func: spec.func.clone(),
+                limit_secs: safety_secs,
+            }));
         }
     };
     let [ref_facts, cand_facts] = facts;
@@ -3561,11 +4115,16 @@ fn review_inner(
         None => None,
         Some(_) => {
             let mut why: Vec<String> = Vec::new();
-            if let ReviewVerdict::Error { reason } | ReviewVerdict::Refused { reason } = &ev.verdict {
+            if let ReviewVerdict::Error { reason } | ReviewVerdict::Refused { reason } = &ev.verdict
+            {
                 why.push(reason.clone());
             }
             for (f, side) in [(&ref_facts, "reference"), (&cand_facts, "candidate")] {
-                why.extend(f.problems.iter().map(|p| format!("on the {side} side, {p}")));
+                why.extend(
+                    f.problems
+                        .iter()
+                        .map(|p| format!("on the {side} side, {p}")),
+                );
             }
             if why.is_empty() {
                 for (f, side) in [(&ref_facts, "reference"), (&cand_facts, "candidate")] {
@@ -3578,7 +4137,10 @@ fn review_inner(
                 return Err(NoReceipt::Sides(why.join("; ")));
             }
             let line = |f: &SideFacts| {
-                std::iter::once(f.full.clone()).chain(f.dists.iter().map(|(n, v)| format!("{n} {v}"))).collect::<Vec<_>>().join(", ")
+                std::iter::once(f.full.clone())
+                    .chain(f.dists.iter().map(|(n, v)| format!("{n} {v}")))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             };
             for ((name, rv), (_, cv)) in ref_facts.dists.iter().zip(cand_facts.dists.iter()) {
                 if rv.trim_end_matches(" (editable)") == cv.trim_end_matches(" (editable)") {
@@ -3588,7 +4150,10 @@ fn review_inner(
                     ));
                 }
             }
-            Some(SideLines { reference: line(&ref_facts), candidate: line(&cand_facts) })
+            Some(SideLines {
+                reference: line(&ref_facts),
+                candidate: line(&cand_facts),
+            })
         }
     };
     let cross_python = side_lines.is_some() && ref_facts.minor != cand_facts.minor;
@@ -3640,11 +4205,16 @@ fn review_inner(
             // Only with per-side options, between `-hinted` and `-thin`.
             let cross = if cross_python { "-cross-python" } else { "" };
             let thin = match ev.verdict {
-                ReviewVerdict::Equivalent { n, .. } if given.is_some() => thin_evidence_given(n, ev.exceptions).is_some(),
+                ReviewVerdict::Equivalent { n, .. } if given.is_some() => {
+                    thin_evidence_given(n, ev.exceptions).is_some()
+                }
                 ReviewVerdict::Equivalent { n, .. } => thin_evidence(n, ev.exceptions).is_some(),
                 _ => false,
             };
-            format!("{base}{given_tag}{cross}{}", if thin { "-thin" } else { "" })
+            format!(
+                "{base}{given_tag}{cross}{}",
+                if thin { "-thin" } else { "" }
+            )
         },
         verdict: ev.verdict,
         disagreements: ev.disagreements,
@@ -3659,11 +4229,18 @@ pub fn provenance_note(r: &ReviewReceipt) -> String {
     if i.given > 0 {
         return format!(
             "python {}; inputs {} given by the caller (none generated); {} raised on both sides; tier {}",
-            if r.python.is_empty() { "unknown" } else { &r.python },
+            if r.python.is_empty() {
+                "unknown"
+            } else {
+                &r.python
+            },
             i.given,
             r.exceptions,
             if r.tier.starts_with("tested-same-host") {
-                format!("{} (SAME HOST ONLY: floats compared bit-exactly on this machine; another machine or maths library may give a different verdict)", r.tier)
+                format!(
+                    "{} (SAME HOST ONLY: floats compared bit-exactly on this machine; another machine or maths library may give a different verdict)",
+                    r.tier
+                )
             } else {
                 r.tier.clone()
             }
@@ -3671,12 +4248,20 @@ pub fn provenance_note(r: &ReviewReceipt) -> String {
     }
     format!(
         "python {}, seed {}; inputs {} corner + {} literal + {} random{}{}; {} raised on both sides; tier {}",
-        if r.python.is_empty() { "unknown" } else { &r.python },
+        if r.python.is_empty() {
+            "unknown"
+        } else {
+            &r.python
+        },
         r.seed,
         i.corner,
         i.literal,
         i.random,
-        if i.harvested > 0 { format!(" + {} from the project's code", i.harvested) } else { String::new() },
+        if i.harvested > 0 {
+            format!(" + {} from the project's code", i.harvested)
+        } else {
+            String::new()
+        },
         if r.domains.is_empty() {
             String::new()
         } else {
@@ -3684,7 +4269,10 @@ pub fn provenance_note(r: &ReviewReceipt) -> String {
                 "; inside domains {}{}",
                 r.domains,
                 if i.out_of_domain > 0 {
-                    format!(" ({} source/harvested values outside them skipped)", i.out_of_domain)
+                    format!(
+                        " ({} source/harvested values outside them skipped)",
+                        i.out_of_domain
+                    )
                 } else {
                     String::new()
                 }
@@ -3692,7 +4280,10 @@ pub fn provenance_note(r: &ReviewReceipt) -> String {
         },
         r.exceptions,
         if r.tier.starts_with("tested-same-host") {
-            format!("{} (SAME HOST ONLY: floats compared bit-exactly on this machine; another machine or maths library may give a different verdict)", r.tier)
+            format!(
+                "{} (SAME HOST ONLY: floats compared bit-exactly on this machine; another machine or maths library may give a different verdict)",
+                r.tier
+            )
         } else {
             r.tier.clone()
         }
@@ -3737,7 +4328,11 @@ pub fn run_pr_limited(checks: &[PrCheck], safety_secs: u64) -> (Vec<ReviewItem>,
 
 /// `run_pr_limited` with harvested inputs per check (`harvested[i]` belongs to
 /// `checks[i]`; missing entries mean none).
-pub fn run_pr_with_inputs(checks: &[PrCheck], harvested: &[Vec<Slots>], safety_secs: u64) -> (Vec<ReviewItem>, i32) {
+pub fn run_pr_with_inputs(
+    checks: &[PrCheck],
+    harvested: &[Vec<Slots>],
+    safety_secs: u64,
+) -> (Vec<ReviewItem>, i32) {
     let mut items = Vec::new();
     let mut any_cex = false;
     let mut any_err = false;
@@ -3753,7 +4348,11 @@ pub fn run_pr_with_inputs(checks: &[PrCheck], harvested: &[Vec<Slots>], safety_s
             },
             Err(_) => any_err = true,
         }
-        items.push(ReviewItem { name: c.name.clone(), outcome, twin: c.twin.clone() });
+        items.push(ReviewItem {
+            name: c.name.clone(),
+            outcome,
+            twin: c.twin.clone(),
+        });
     }
     let code = if any_cex {
         1
@@ -3870,11 +4469,36 @@ for name in sorted(set(b) | set(h)):
 /// from the evaluator's environment; it is not a sandbox: the evaluated code
 /// still has the filesystem and network of the machine it runs on.
 pub const EVALUATOR_ENV_ALLOW: &[&str] = &[
-    "PATH", "HOME", "USER", "LOGNAME", "SHELL", "TMPDIR", "TEMP", "TMP", "LANG", "LANGUAGE", "TZ",
-    "VIRTUAL_ENV", "CONDA_PREFIX", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH",
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "LANG",
+    "LANGUAGE",
+    "TZ",
+    "VIRTUAL_ENV",
+    "CONDA_PREFIX",
+    "LD_LIBRARY_PATH",
+    "DYLD_LIBRARY_PATH",
     // Windows: Python does not start without some of these.
-    "SYSTEMROOT", "SystemRoot", "WINDIR", "windir", "PATHEXT", "COMSPEC", "ComSpec", "USERPROFILE",
-    "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "SYSTEMDRIVE", "HOMEDRIVE", "HOMEPATH",
+    "SYSTEMROOT",
+    "SystemRoot",
+    "WINDIR",
+    "windir",
+    "PATHEXT",
+    "COMSPEC",
+    "ComSpec",
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "PROGRAMDATA",
+    "SYSTEMDRIVE",
+    "HOMEDRIVE",
+    "HOMEPATH",
 ];
 pub const EVALUATOR_ENV_ALLOW_PREFIX: &[&str] = &["PYTHON", "LC_"];
 /// Interpreter switches that change what the reviewed code does (asserts
@@ -3882,8 +4506,12 @@ pub const EVALUATOR_ENV_ALLOW_PREFIX: &[&str] = &["PYTHON", "LC_"];
 /// being recorded in the receipt. They are not passed on, so the same review
 /// gives the same verdict whatever the caller's shell has set. Import paths
 /// (`PYTHONPATH`, `PYTHONHOME`) are still passed: reviews rely on them.
-pub const EVALUATOR_ENV_DROP: &[&str] =
-    &["PYTHONOPTIMIZE", "PYTHONWARNINGS", "PYTHONDEVMODE", "PYTHONINTMAXSTRDIGITS"];
+pub const EVALUATOR_ENV_DROP: &[&str] = &[
+    "PYTHONOPTIMIZE",
+    "PYTHONWARNINGS",
+    "PYTHONDEVMODE",
+    "PYTHONINTMAXSTRDIGITS",
+];
 
 fn evaluator_command() -> Command {
     evaluator_command_for(None)
@@ -3911,10 +4539,16 @@ fn evaluator_command_for(python: Option<&Path>) -> Command {
     cmd.env_clear();
     for (k, v) in std::env::vars_os() {
         let Some(name) = k.to_str() else { continue };
-        if EVALUATOR_ENV_DROP.contains(&name) || (python.is_some() && OWN_INTERPRETER_ENV_DROP.contains(&name)) {
+        if EVALUATOR_ENV_DROP.contains(&name)
+            || (python.is_some() && OWN_INTERPRETER_ENV_DROP.contains(&name))
+        {
             continue;
         }
-        if EVALUATOR_ENV_ALLOW.contains(&name) || EVALUATOR_ENV_ALLOW_PREFIX.iter().any(|p| name.starts_with(p)) {
+        if EVALUATOR_ENV_ALLOW.contains(&name)
+            || EVALUATOR_ENV_ALLOW_PREFIX
+                .iter()
+                .any(|p| name.starts_with(p))
+        {
             cmd.env(&k, &v);
         }
     }
@@ -3945,7 +4579,11 @@ pub fn detect_changed_functions(base_src: &str, head_src: &str) -> Result<Vec<De
     drop(private);
     let out = out?;
     if !out.status.success() {
-        return Err(String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("detector error").to_string());
+        return Err(String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .last()
+            .unwrap_or("detector error")
+            .to_string());
     }
     let stdout = String::from_utf8_lossy(&out.stdout);
     let mut detected = Vec::new();
@@ -3963,10 +4601,18 @@ pub fn detect_changed_functions(base_src: &str, head_src: &str) -> Result<Vec<De
                     .filter(|s| !s.trim().is_empty())
                     .filter_map(ArgType::parse)
                     .collect();
-                detected.push(Detected { name, status: DetectedStatus::Checkable { args } });
+                detected.push(Detected {
+                    name,
+                    status: DetectedStatus::Checkable { args },
+                });
             }
             "NOTCHECKED" => {
-                detected.push(Detected { name, status: DetectedStatus::NotChecked { reason: rest.to_string() } });
+                detected.push(Detected {
+                    name,
+                    status: DetectedStatus::NotChecked {
+                        reason: rest.to_string(),
+                    },
+                });
             }
             _ => {}
         }
@@ -4005,7 +4651,7 @@ fn short(id: &[u8; 32]) -> String {
 /// the subject digest is the candidate (head) source hash from the receipt.
 /// Takes the receipt itself: a safety stop has none, so it cannot be attested.
 pub fn intoto_statement(file: &str, name: &str, receipt: &ReviewReceipt) -> String {
-    use equiv_core::attest::{statement, ReviewPredicate};
+    use equiv_core::attest::{ReviewPredicate, statement};
     let (verdict, detail) = match &receipt.verdict {
         ReviewVerdict::Equivalent { n, not_judged } => (
             "equivalent".to_string(),
@@ -4013,12 +4659,22 @@ pub fn intoto_statement(file: &str, name: &str, receipt: &ReviewReceipt) -> Stri
                 "agreed on {n} cases{}; {}{}",
                 not_judged_note(*not_judged),
                 provenance_note(receipt),
-                thin_note(receipt).map(|t| format!("; {t}")).unwrap_or_default()
+                thin_note(receipt)
+                    .map(|t| format!("; {t}"))
+                    .unwrap_or_default()
             ),
         ),
-        ReviewVerdict::Counterexample { input, candidate, reference, .. } => (
+        ReviewVerdict::Counterexample {
+            input,
+            candidate,
+            reference,
+            ..
+        } => (
             "counterexample".to_string(),
-            format!("diverges at {input}: this={candidate} base={reference}; {}", disagreements_note(&receipt.verdict)),
+            format!(
+                "diverges at {input}: this={candidate} base={reference}; {}",
+                disagreements_note(&receipt.verdict)
+            ),
         ),
         ReviewVerdict::Error { reason } => ("error".to_string(), reason.clone()),
         ReviewVerdict::Refused { reason } => ("refused".to_string(), reason.clone()),
@@ -4051,7 +4707,11 @@ pub fn render_markdown(items: &[ReviewItem], signer: Option<&str>) -> String {
 /// `render_markdown` whose headline also counts the changed functions that
 /// auto-detection could not check (backlog 0.3c): a reader must see "not
 /// checked" on the first line, never a green headline over an unchecked list.
-fn render_markdown_counting(items: &[ReviewItem], signer: Option<&str>, unchecked_n: usize) -> String {
+fn render_markdown_counting(
+    items: &[ReviewItem],
+    signer: Option<&str>,
+    unchecked_n: usize,
+) -> String {
     let mut diverged = 0;
     let mut errored = 0;
     let mut thin = 0;
@@ -4073,8 +4733,12 @@ fn render_markdown_counting(items: &[ReviewItem], signer: Option<&str>, unchecke
     // into a plain pass headline.
     let thin_more = match thin {
         0 => String::new(),
-        1 => " 1 equivalent result rests on thin evidence (few inputs returned a value).".to_string(),
-        n => format!(" {n} equivalent results rest on thin evidence (few inputs returned a value)."),
+        1 => {
+            " 1 equivalent result rests on thin evidence (few inputs returned a value).".to_string()
+        }
+        n => {
+            format!(" {n} equivalent results rest on thin evidence (few inputs returned a value).")
+        }
     };
     let total = items.len();
     let fns = |n: usize| if n == 1 { "function" } else { "functions" };
@@ -4084,9 +4748,15 @@ fn render_markdown_counting(items: &[ReviewItem], signer: Option<&str>, unchecke
         n => format!(" {n} changed functions were not checked (listed below)."),
     };
     let headline = if diverged > 0 {
-        format!("{diverged} of {total} checked {} changed behaviour.{more}{thin_more}", fns(total))
+        format!(
+            "{diverged} of {total} checked {} changed behaviour.{more}{thin_more}",
+            fns(total)
+        )
     } else if errored > 0 {
-        format!("{errored} of {total} {} could not be checked.{more}{thin_more}", fns(total))
+        format!(
+            "{errored} of {total} {} could not be checked.{more}{thin_more}",
+            fns(total)
+        )
     } else if total == 0 && unchecked_n > 0 {
         // Nothing ran: this must never read as a pass (silence is not green).
         format!(
@@ -4094,7 +4764,11 @@ fn render_markdown_counting(items: &[ReviewItem], signer: Option<&str>, unchecke
             fns(unchecked_n)
         )
     } else {
-        let verb = if total == 1 { "function: behaviour" } else { "functions: behaviour" };
+        let verb = if total == 1 {
+            "function: behaviour"
+        } else {
+            "functions: behaviour"
+        };
         format!("{total} checked {verb} preserved against base.{more}{thin_more}")
     };
 
@@ -4126,14 +4800,25 @@ fn render_markdown_counting(items: &[ReviewItem], signer: Option<&str>, unchecke
         };
         let (v, detail) = match &r.verdict {
             ReviewVerdict::Equivalent { n, not_judged } => {
-                let base =
-                    format!("{n}/{n} generated inputs agree{} ({})", not_judged_note(*not_judged), provenance_note(r));
+                let base = format!(
+                    "{n}/{n} generated inputs agree{} ({})",
+                    not_judged_note(*not_judged),
+                    provenance_note(r)
+                );
                 match thin_note(r) {
-                    Some(t) => ("equivalent (thin evidence)".to_string(), format!("{base}; {t}")),
+                    Some(t) => (
+                        "equivalent (thin evidence)".to_string(),
+                        format!("{base}; {t}"),
+                    ),
                     None => ("equivalent".to_string(), base),
                 }
             }
-            ReviewVerdict::Counterexample { input, candidate, reference, .. } => (
+            ReviewVerdict::Counterexample {
+                input,
+                candidate,
+                reference,
+                ..
+            } => (
                 "DIVERGES".to_string(),
                 match &it.twin {
                     Some((a, b)) => format!(
@@ -4148,12 +4833,11 @@ fn render_markdown_counting(items: &[ReviewItem], signer: Option<&str>, unchecke
                     ),
                 },
             ),
-            ReviewVerdict::Error { reason } => {
-                ("not checked".to_string(), format!("`{}`", reason.replace('`', "")))
-            }
-            ReviewVerdict::Refused { reason } => {
-                ("refused".to_string(), reason.replace('`', ""))
-            }
+            ReviewVerdict::Error { reason } => (
+                "not checked".to_string(),
+                format!("`{}`", reason.replace('`', "")),
+            ),
+            ReviewVerdict::Refused { reason } => ("refused".to_string(), reason.replace('`', "")),
         };
         // A twin check names both files of the PR's tree it compared.
         let name = match &it.twin {
@@ -4174,7 +4858,11 @@ fn render_markdown_counting(items: &[ReviewItem], signer: Option<&str>, unchecke
     }
     for it in items {
         match &it.outcome {
-            Ok(r) => s.push_str(&format!("- `{}`: receipt-id {}\n", it.name, short(&r.sha256()))),
+            Ok(r) => s.push_str(&format!(
+                "- `{}`: receipt-id {}\n",
+                it.name,
+                short(&r.sha256())
+            )),
             Err(_) => s.push_str(&format!("- `{}`: no receipt (safety stop)\n", it.name)),
         }
     }
@@ -4246,7 +4934,9 @@ fn run_watched(
     use std::io::Read;
     use std::process::Stdio;
     use std::time::{Duration, Instant};
-    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
@@ -4268,8 +4958,20 @@ fn run_watched(
     // buffer would otherwise block and be mistaken for a long run.
     let (tx, rx) = std::sync::mpsc::channel::<(u8, Vec<u8>)>();
     for (k, pipe) in [
-        (0u8, child.stdout.take().map(|p| Box::new(p) as Box<dyn Read + Send>)),
-        (1u8, child.stderr.take().map(|p| Box::new(p) as Box<dyn Read + Send>)),
+        (
+            0u8,
+            child
+                .stdout
+                .take()
+                .map(|p| Box::new(p) as Box<dyn Read + Send>),
+        ),
+        (
+            1u8,
+            child
+                .stderr
+                .take()
+                .map(|p| Box::new(p) as Box<dyn Read + Send>),
+        ),
     ] {
         let tx = tx.clone();
         let mut pipe = pipe.expect("piped");
@@ -4398,20 +5100,32 @@ struct SideRun {
 }
 
 fn unhex(h: &str) -> Option<Vec<u8>> {
-    if h.len() % 2 != 0 || !h.is_ascii() {
+    if !h.len().is_multiple_of(2) || !h.is_ascii() {
         return None;
     }
-    (0..h.len()).step_by(2).map(|i| u8::from_str_radix(&h[i..i + 2], 16).ok()).collect()
+    (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).ok())
+        .collect()
 }
 
 /// The readable form of a hex payload (for the headline only; never compared).
 fn shown(h: &str) -> String {
-    unhex(h).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
+    unhex(h)
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+        .unwrap_or_default()
 }
 
 fn parse_side(out: &std::process::Output, sides: bool) -> SideRun {
-    let mut r = SideRun { ok: out.status.success(), ..Default::default() };
-    r.stderr_last = String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("python error").to_string();
+    let mut r = SideRun {
+        ok: out.status.success(),
+        ..Default::default()
+    };
+    r.stderr_last = String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .last()
+        .unwrap_or("python error")
+        .to_string();
     let stdout = String::from_utf8_lossy(&out.stdout);
     for line in stdout.lines() {
         if r.end.is_some() {
@@ -4428,10 +5142,17 @@ fn parse_side(out: &std::process::Output, sides: bool) -> SideRun {
         } else if let Some(v) = line.strip_prefix("__SIDE__\t").filter(|_| sides) {
             let p: Vec<&str> = v.split('\t').collect();
             let text = |h: &str| unhex(h).map(|b| one_line(&String::from_utf8_lossy(&b)));
-            match (p.first().copied(), p.get(1).and_then(|h| text(h)), p.get(2).and_then(|h| text(h)), p.len()) {
+            match (
+                p.first().copied(),
+                p.get(1).and_then(|h| text(h)),
+                p.get(2).and_then(|h| text(h)),
+                p.len(),
+            ) {
                 (Some("P"), Some(_), Some(full), 3) => r.facts.full = full,
                 (Some("D"), Some(name), Some(version), 3) => r.facts.dists.push((name, version)),
-                (Some("E"), Some(name), Some(why), 3) => r.facts.problems.push(format!("{name} {why}")),
+                (Some("E"), Some(name), Some(why), 3) => {
+                    r.facts.problems.push(format!("{name} {why}"))
+                }
                 _ => {
                     r.malformed = true;
                     break;
@@ -4451,7 +5172,8 @@ fn parse_side(out: &std::process::Output, sides: bool) -> SideRun {
             }
         } else {
             let parts: Vec<&str> = line.split('\t').collect();
-            let idx_ok = parts.len() == 3 && parts[0].parse::<usize>().ok() == Some(r.outcomes.len());
+            let idx_ok =
+                parts.len() == 3 && parts[0].parse::<usize>().ok() == Some(r.outcomes.len());
             let payload_ok = parts.len() == 3 && unhex(parts[2]).is_some();
             let o = match (idx_ok && payload_ok, parts.get(1).copied()) {
                 (true, Some("V")) => Some(Outcome::Value(parts[2].to_string())),
@@ -4515,9 +5237,21 @@ fn run_python(
     // any candidate code runs. Both runs share the one wall-clock limit.
     let run_side = |is_cand: bool| -> Result<SideRun, PyFail> {
         let own_sha = if is_cand { cand_sha256 } else { ref_sha256 };
-        let src = driver_source(is_cand, cand, refr, own_sha, spec, cases, large_from, soft, sides);
-        let python = sides.and_then(|s| if is_cand { s.candidate_python.as_deref() } else { s.reference_python.as_deref() });
-        let driver = dir.0.join(if is_cand { "equiv_review_candidate.py" } else { "equiv_review_reference.py" });
+        let src = driver_source(
+            is_cand, cand, refr, own_sha, spec, cases, large_from, soft, sides,
+        );
+        let python = sides.and_then(|s| {
+            if is_cand {
+                s.candidate_python.as_deref()
+            } else {
+                s.reference_python.as_deref()
+            }
+        });
+        let driver = dir.0.join(if is_cand {
+            "equiv_review_candidate.py"
+        } else {
+            "equiv_review_reference.py"
+        });
         let mut f = std::fs::File::create(&driver).map_err(|e| e.to_string())?;
         f.write_all(src.as_bytes()).map_err(|e| e.to_string())?;
         drop(f);
@@ -4527,7 +5261,10 @@ fn run_python(
             .env("PYTHONHASHSEED", "0")
             .env("PYTHONDONTWRITEBYTECODE", "1")
             .arg("");
-        let left = limit.checked_sub(started.elapsed()).filter(|d| !d.is_zero()).ok_or(PyFail::Stopped)?;
+        let left = limit
+            .checked_sub(started.elapsed())
+            .filter(|d| !d.is_zero())
+            .ok_or(PyFail::Stopped)?;
         let out = run_watched(cmd, left)
             .map_err(|e| not_runnable(python, &e))?
             .ok_or(PyFail::Stopped)?;
@@ -4552,7 +5289,11 @@ fn run_python(
 
     // The evaluator names itself on its first line, before the admissibility
     // and budget checks, so every receipt carries it. Empty if it never ran.
-    let python = if c.python.is_empty() { r.python.clone() } else { c.python.clone() };
+    let python = if c.python.is_empty() {
+        r.python.clone()
+    } else {
+        c.python.clone()
+    };
     let done = |verdict: ReviewVerdict, exceptions: u32| Evaluated {
         verdict,
         python: python.clone(),
@@ -4563,14 +5304,24 @@ fn run_python(
     // message first, as when both were loaded in that order.
     for s in [&c, &r] {
         if !s.ok {
-            return Ok(done(ReviewVerdict::Error { reason: s.stderr_last.clone() }, 0));
+            return Ok(done(
+                ReviewVerdict::Error {
+                    reason: s.stderr_last.clone(),
+                },
+                0,
+            ));
         }
     }
     // The driver's AST allowlist refuses inadmissible float functions before any
     // case runs, signalled on its own line.
     for s in [&c, &r] {
         if let Some(reason) = &s.refused {
-            return Ok(done(ReviewVerdict::Refused { reason: reason.clone() }, 0));
+            return Ok(done(
+                ReviewVerdict::Refused {
+                    reason: reason.clone(),
+                },
+                0,
+            ));
         }
         if let Some(found) = &s.nobudget {
             return Ok(done(
@@ -4628,7 +5379,11 @@ fn run_python(
         }
     };
     let input_at = |i: usize| -> String {
-        cases[i].iter().map(|v| v.display()).collect::<Vec<_>>().join(", ")
+        cases[i]
+            .iter()
+            .map(|v| v.display())
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     // A stop that ends the review at one input: a disagreement found before
     // it still stands as the verdict, with the stop stated; without one, the
@@ -4651,7 +5406,11 @@ fn run_python(
         let (co, ro) = match (c.outcomes.get(i), r.outcomes.get(i)) {
             (Some(a), Some(b)) => (a, b),
             (a, _) => {
-                let side = if a.is_none() { "candidate" } else { "reference" };
+                let side = if a.is_none() {
+                    "candidate"
+                } else {
+                    "reference"
+                };
                 let input = input_at(i);
                 stop_here!(
                     format!(
@@ -4669,7 +5428,13 @@ fn run_python(
                 not_judged += 1;
                 continue;
             }
-            let side = if oc && or { "candidate and reference" } else if oc { "candidate" } else { "reference" };
+            let side = if oc && or {
+                "candidate and reference"
+            } else if oc {
+                "candidate"
+            } else {
+                "reference"
+            };
             let input = input_at(i);
             stop_here!(
                 format!(
@@ -4691,7 +5456,8 @@ fn run_python(
             }
         }
         if *co == Outcome::NonCanon || *ro == Outcome::NonCanon {
-            let reason = "returns a value that is not JSON-structural (no stable cross-host form)".to_string();
+            let reason = "returns a value that is not JSON-structural (no stable cross-host form)"
+                .to_string();
             return Ok(done(ReviewVerdict::Refused { reason }, 0));
         }
         for (o, side) in [(co, "candidate"), (ro, "reference")] {
@@ -4734,7 +5500,10 @@ fn run_python(
     for (s, side) in [(&c, "candidate"), (&r, "reference")] {
         if s.end != Some(cases.len()) {
             stop_here!(
-                format!("the {side} run did not finish (no end line after {} inputs); a run that ends early is not judged", s.outcomes.len()),
+                format!(
+                    "the {side} run did not finish (no end line after {} inputs); a run that ends early is not judged",
+                    s.outcomes.len()
+                ),
                 format!("the {side} run did not finish")
             );
         }
@@ -4771,7 +5540,10 @@ fn run_python(
         );
         return Ok(done(ReviewVerdict::Error { reason }, exceptions));
     }
-    Ok(done(ReviewVerdict::Equivalent { n, not_judged }, exceptions))
+    Ok(done(
+        ReviewVerdict::Equivalent { n, not_judged },
+        exceptions,
+    ))
 }
 
 /// What one evaluator run produced: the verdict plus the provenance the
@@ -4790,7 +5562,17 @@ mod generator_tests {
     use super::*;
 
     fn spec(args: Vec<ArgType>, seed: u64) -> ReviewSpec {
-        ReviewSpec { func: "f".into(), args, n: 200, seed, budget: DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+        ReviewSpec {
+            func: "f".into(),
+            args,
+            n: 200,
+            seed,
+            budget: DEFAULT_BUDGET,
+            errors_agree: false,
+            domains: vec![],
+            same_host: false,
+            hinted: false,
+        }
     }
 
     #[test]
@@ -4799,7 +5581,10 @@ mod generator_tests {
         assert_eq!(py_units_literal(&[0x78, 0xDC80]), "'x\\udc80'");
         // a valid pair decodes to the same literal a String would give
         assert_eq!(py_units_literal(&[0xD83D, 0xDE00]), py_str_literal("😀"));
-        assert_eq!(py_units_literal(&[0x61, 0x27, 0x5C]), py_str_literal("a'\\"));
+        assert_eq!(
+            py_units_literal(&[0x61, 0x27, 0x5C]),
+            py_str_literal("a'\\")
+        );
     }
 
     fn matches_type(v: &PyVal, t: ArgType) -> bool {
@@ -4824,16 +5609,29 @@ mod generator_tests {
         for args in [
             vec![ArgType::Int, ArgType::Int],
             vec![ArgType::Str, ArgType::Int],
-            vec![ArgType::Int, ArgType::Str, ArgType::Float, ArgType::Dict, ArgType::ListInt],
+            vec![
+                ArgType::Int,
+                ArgType::Str,
+                ArgType::Float,
+                ArgType::Dict,
+                ArgType::ListInt,
+            ],
             vec![ArgType::Str, ArgType::Str, ArgType::Float, ArgType::Float],
             vec![ArgType::Bool, ArgType::ListStr, ArgType::Int],
         ] {
             let cases = gen_cases(&spec(args.clone(), 1), &[src, src]);
-            assert!(cases.len() > args.len() * 5, "too few cases for {args:?}: {}", cases.len());
+            assert!(
+                cases.len() > args.len() * 5,
+                "too few cases for {args:?}: {}",
+                cases.len()
+            );
             for c in &cases {
                 assert_eq!(c.len(), args.len(), "arity of case {c:?}");
                 for (v, t) in c.iter().zip(&args) {
-                    assert!(matches_type(v, *t), "slot of type {t:?} received {v:?} (case {c:?})");
+                    assert!(
+                        matches_type(v, *t),
+                        "slot of type {t:?} received {v:?} (case {c:?})"
+                    );
                 }
             }
         }
@@ -4844,19 +5642,31 @@ mod generator_tests {
     // (random arms, boundary corners and joint corners stay inside).
     #[test]
     fn generated_ints_stay_inside_the_envelope_without_literals() {
-        let cases = gen_cases(&spec(vec![ArgType::Int, ArgType::Int], 1), &["def f(a, b):\n    return a\n"]);
+        let cases = gen_cases(
+            &spec(vec![ArgType::Int, ArgType::Int], 1),
+            &["def f(a, b):\n    return a\n"],
+        );
         let n_large = cases
             .iter()
-            .filter(|c| c.iter().any(|v| matches!(v, PyVal::Int(n) if n.unsigned_abs() > INT_ENVELOPE as u64)))
+            .filter(|c| {
+                c.iter()
+                    .any(|v| matches!(v, PyVal::Int(n) if n.unsigned_abs() > INT_ENVELOPE as u64))
+            })
             .count();
         assert!(n_large > 0, "the large corners must be present");
         for (idx, c) in cases.iter().enumerate() {
             for v in c {
-                if let PyVal::Int(n) = v {
-                    if n.unsigned_abs() > INT_ENVELOPE as u64 {
-                        assert!(LARGE_INT_CORNERS.contains(n), "{n} is outside the envelope and not a fixed corner");
-                        assert!(idx >= cases.len() - n_large, "large corner {n} ran at {idx}, before the random cases");
-                    }
+                if let PyVal::Int(n) = v
+                    && n.unsigned_abs() > INT_ENVELOPE as u64
+                {
+                    assert!(
+                        LARGE_INT_CORNERS.contains(n),
+                        "{n} is outside the envelope and not a fixed corner"
+                    );
+                    assert!(
+                        idx >= cases.len() - n_large,
+                        "large corner {n} ran at {idx}, before the random cases"
+                    );
                 }
             }
         }
@@ -4868,12 +5678,22 @@ mod generator_tests {
     fn large_int_corners_are_pinned() {
         assert_eq!(LARGE_INT_CORNERS.len(), 19);
         for &n in LARGE_INT_CORNERS {
-            assert!(n.unsigned_abs() > INT_ENVELOPE as u64, "{n} is inside the envelope");
+            assert!(
+                n.unsigned_abs() > INT_ENVELOPE as u64,
+                "{n} is inside the envelope"
+            );
             if n != i64::MIN {
                 assert!(LARGE_INT_CORNERS.contains(&-n), "{n} has no negative");
             }
         }
-        for n in [2_147_483_648i64, 4_294_967_296, 562_949_953_421_313, 9_007_199_254_740_993, i64::MAX, i64::MIN] {
+        for n in [
+            2_147_483_648i64,
+            4_294_967_296,
+            562_949_953_421_313,
+            9_007_199_254_740_993,
+            i64::MAX,
+            i64::MIN,
+        ] {
             assert!(LARGE_INT_CORNERS.contains(&n), "{n} missing");
         }
     }
@@ -4882,7 +5702,10 @@ mod generator_tests {
     // off-by-one bugs are reachable, silently.
     #[test]
     fn int_boundary_corners_are_pinned() {
-        assert_eq!(boundary_cases(ArgType::Int), [0, 1, -1, 2, -2].map(PyVal::Int).to_vec());
+        assert_eq!(
+            boundary_cases(ArgType::Int),
+            [0, 1, -1, 2, -2].map(PyVal::Int).to_vec()
+        );
     }
 
     // The random stream must not collapse for an even seed. xorshift has an
@@ -4897,8 +5720,14 @@ mod generator_tests {
         let n2 = gen_cases(&spec(args.clone(), 2), &[src]).len();
         let n4 = gen_cases(&spec(args, 4), &[src]).len();
         assert!(n1 > 150, "seed 1 produced only {n1} cases");
-        assert!(n2 > 150, "seed 2 produced only {n2} cases: the random stream collapsed");
-        assert!(n4 > 150, "seed 4 produced only {n4} cases: the random stream collapsed");
+        assert!(
+            n2 > 150,
+            "seed 2 produced only {n2} cases: the random stream collapsed"
+        );
+        assert!(
+            n4 > 150,
+            "seed 4 produced only {n4} cases: the random stream collapsed"
+        );
     }
 
     // Different seeds give different random cases (the seed is live, not
@@ -4921,12 +5750,20 @@ mod generator_tests {
         let src = "def f(a):\n    return a\n";
         let cases = |seed| gen_cases(&spec(vec![ArgType::Int], seed), &[src]);
         for (even, odd) in [(0, 1), (2, 3), (4, 5), (100, 101)] {
-            assert_ne!(cases(even), cases(odd), "seed {even} ran the same stream as seed {odd}");
+            assert_ne!(
+                cases(even),
+                cases(odd),
+                "seed {even} ran the same stream as seed {odd}"
+            );
         }
         let mut r = seed_rng(7);
         let mut legacy = Rng(7);
         for _ in 0..5 {
-            assert_eq!(r.next(), legacy.next(), "an odd seed must keep its pre-0.21 stream");
+            assert_eq!(
+                r.next(),
+                legacy.next(),
+                "an odd seed must keep its pre-0.21 stream"
+            );
         }
     }
 
@@ -4947,18 +5784,39 @@ mod generator_tests {
             })
             .collect();
         let all: Vec<&String> = lists.iter().flat_map(|v| v.iter()).collect();
-        let upper = all.iter().filter(|s| s.chars().any(|c| c.is_ascii_uppercase())).count();
-        let ctrl = all.iter().filter(|s| s.chars().any(|c| matches!(c, '\t' | '\r' | '\n'))).count();
-        let numeric = |s: &&String| !s.is_empty() && s.trim().trim_start_matches(['-', '+']).chars().all(|c| c.is_ascii_digit());
-        let lists_with_two_numbers = lists.iter().filter(|v| v.iter().filter(numeric).count() >= 2).count();
+        let upper = all
+            .iter()
+            .filter(|s| s.chars().any(|c| c.is_ascii_uppercase()))
+            .count();
+        let ctrl = all
+            .iter()
+            .filter(|s| s.chars().any(|c| matches!(c, '\t' | '\r' | '\n')))
+            .count();
+        let numeric = |s: &&String| {
+            !s.is_empty()
+                && s.trim()
+                    .trim_start_matches(['-', '+'])
+                    .chars()
+                    .all(|c| c.is_ascii_digit())
+        };
+        let lists_with_two_numbers = lists
+            .iter()
+            .filter(|v| v.iter().filter(numeric).count() >= 2)
+            .count();
         let lists_mixing_case = lists
             .iter()
             .filter(|v| v.iter().any(|s| s.chars().any(|c| c.is_ascii_uppercase())) && v.len() >= 2)
             .count();
         assert!(upper > 100, "only {upper} strings with a capital");
         assert!(ctrl > 50, "only {ctrl} strings with \\t, \\r or \\n");
-        assert!(lists_with_two_numbers > 50, "only {lists_with_two_numbers} lists with two numeric strings");
-        assert!(lists_mixing_case > 100, "only {lists_mixing_case} multi-element lists with a capital");
+        assert!(
+            lists_with_two_numbers > 50,
+            "only {lists_with_two_numbers} lists with two numeric strings"
+        );
+        assert!(
+            lists_mixing_case > 100,
+            "only {lists_mixing_case} multi-element lists with a capital"
+        );
         let mut rng = Rng(3);
         for _ in 0..5000 {
             match gen_arg(&mut rng, ArgType::Str) {
@@ -4977,6 +5835,9 @@ mod generator_tests {
         for want in ["\t", "é", "Aé", "\\d+", "it's"] {
             assert!(got.iter().any(|g| g == want), "missing {want:?} in {got:?}");
         }
-        assert!(!got.iter().any(|g| g == "t"), "an escape lost its backslash: {got:?}");
+        assert!(
+            !got.iter().any(|g| g == "t"),
+            "an escape lost its backslash: {got:?}"
+        );
     }
 }

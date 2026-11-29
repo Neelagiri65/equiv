@@ -1,8 +1,8 @@
 //! in-toto attestation layer: well-formed JSON, correct schema, deterministic,
 //! and a DSSE-signed roundtrip (offline; the keyless cert binding is cosign's
 //! job in CI, but the signature over the DSSE PAE is verifiable here).
-use equiv_core::attest::{dsse_pae, statement, ReviewPredicate, DSSE_PAYLOAD_TYPE, PREDICATE_TYPE};
-use equiv_core::sign::{verify, SigningKey};
+use equiv_core::attest::{DSSE_PAYLOAD_TYPE, PREDICATE_TYPE, ReviewPredicate, dsse_pae, statement};
+use equiv_core::sign::{SigningKey, verify};
 
 fn sample_statement() -> String {
     let pred = ReviewPredicate {
@@ -52,7 +52,12 @@ fn string_escaping_cannot_break_json() {
 fn dsse_pae_framing_is_correct() {
     let payload = b"{}";
     let pae = dsse_pae(DSSE_PAYLOAD_TYPE, payload);
-    let expected = format!("DSSEv1 {} {} {} {{}}", DSSE_PAYLOAD_TYPE.len(), DSSE_PAYLOAD_TYPE, payload.len());
+    let expected = format!(
+        "DSSEv1 {} {} {} {{}}",
+        DSSE_PAYLOAD_TYPE.len(),
+        DSSE_PAYLOAD_TYPE,
+        payload.len()
+    );
     assert_eq!(pae, expected.as_bytes());
 }
 
@@ -85,11 +90,23 @@ fn control_chars_are_escaped_as_unicode() {
     };
     let s = statement(name, "ff", &pred.to_json());
 
-    assert!(s.contains("\\u0001"), "0x01 must be escaped as \\u0001: {s}");
-    assert!(s.contains("\\u001f"), "0x1f must be escaped as \\u001f: {s}");
-    assert!(s.contains("\\u0007"), "0x07 must be escaped as \\u0007: {s}");
+    assert!(
+        s.contains("\\u0001"),
+        "0x01 must be escaped as \\u0001: {s}"
+    );
+    assert!(
+        s.contains("\\u001f"),
+        "0x1f must be escaped as \\u001f: {s}"
+    );
+    assert!(
+        s.contains("\\u0007"),
+        "0x07 must be escaped as \\u0007: {s}"
+    );
     for raw in [0x01u8, 0x1f, 0x07] {
-        assert!(!s.as_bytes().contains(&raw), "raw control byte {raw:#04x} leaked into JSON");
+        assert!(
+            !s.as_bytes().contains(&raw),
+            "raw control byte {raw:#04x} leaked into JSON"
+        );
     }
 
     let v: serde_json::Value = serde_json::from_str(&s).expect("escaped JSON must parse");

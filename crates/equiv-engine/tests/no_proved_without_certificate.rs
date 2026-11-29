@@ -8,7 +8,7 @@
 
 use equiv_core::parse_contract;
 use equiv_core::verdict::Verdict;
-use equiv_engine::{check, DiffConfig};
+use equiv_engine::{DiffConfig, check};
 
 const ADD_CONTRACT: &str = r#"
 (contract eqc/0
@@ -47,6 +47,14 @@ fn unsat_without_certificate_is_never_proved() {
 #[test]
 fn solver_counterexamples_still_reported() {
     let c = parse_contract(ADD_CONTRACT).unwrap();
-    let r = check(&wat::parse_str(ADD_BUGGY).unwrap(), &c, &DiffConfig::default());
-    assert!(matches!(r.verdict, Verdict::Counterexample { .. }), "got {:?}", r.verdict);
+    let r = check(
+        &wat::parse_str(ADD_BUGGY).unwrap(),
+        &c,
+        &DiffConfig::default(),
+    );
+    assert!(
+        matches!(r.verdict, Verdict::Counterexample { .. }),
+        "got {:?}",
+        r.verdict
+    );
 }

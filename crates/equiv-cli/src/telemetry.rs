@@ -127,7 +127,8 @@ fn build_event(
         }
     }
 
-    let mut reasons: std::collections::BTreeMap<&'static str, u32> = std::collections::BTreeMap::new();
+    let mut reasons: std::collections::BTreeMap<&'static str, u32> =
+        std::collections::BTreeMap::new();
     for (_name, reason) in unchecked {
         *reasons.entry(classify_reason(reason)).or_insert(0) += 1;
     }
@@ -161,7 +162,10 @@ fn build_event(
 /// Off unless `EQUIV_METRICS=on`; `DO_NOT_TRACK` overrides. Best-effort and
 /// fail-silent: any I/O error is swallowed after a single stderr note.
 pub fn record(items: &[ReviewItem], unchecked: &[(String, String)], language: &str) {
-    if !enabled(std::env::var("EQUIV_METRICS").ok().as_deref(), std::env::var("DO_NOT_TRACK").ok().as_deref()) {
+    if !enabled(
+        std::env::var("EQUIV_METRICS").ok().as_deref(),
+        std::env::var("DO_NOT_TRACK").ok().as_deref(),
+    ) {
         return;
     }
     let line = build_event(
@@ -172,7 +176,8 @@ pub fn record(items: &[ReviewItem], unchecked: &[(String, String)], language: &s
         &repo_id(),
         day_epoch(),
     );
-    let path = std::env::var("EQUIV_METRICS_OUT").unwrap_or_else(|_| "equiv-metrics.jsonl".to_string());
+    let path =
+        std::env::var("EQUIV_METRICS_OUT").unwrap_or_else(|_| "equiv-metrics.jsonl".to_string());
     use std::io::Write;
     let write = std::fs::OpenOptions::new()
         .create(true)
@@ -222,35 +227,79 @@ mod tests {
 
     #[test]
     fn classifies_all_known_reasons() {
-        assert_eq!(classify_reason("no supported type hint on every parameter"), "no_supported_type_hint");
-        assert_eq!(classify_reason("async function, not checked in this version"), "async_function");
-        assert_eq!(classify_reason("method, not checked (module-level functions only)"), "method");
-        assert_eq!(classify_reason("nested function, not checked"), "nested_function");
-        assert_eq!(classify_reason("signature is not a simple positional match"), "signature_not_simple_positional");
-        assert_eq!(classify_reason("new function, no base version to compare against"), "new_function");
+        assert_eq!(
+            classify_reason("no supported type hint on every parameter"),
+            "no_supported_type_hint"
+        );
+        assert_eq!(
+            classify_reason("async function, not checked in this version"),
+            "async_function"
+        );
+        assert_eq!(
+            classify_reason("method, not checked (module-level functions only)"),
+            "method"
+        );
+        assert_eq!(
+            classify_reason("nested function, not checked"),
+            "nested_function"
+        );
+        assert_eq!(
+            classify_reason("signature is not a simple positional match"),
+            "signature_not_simple_positional"
+        );
+        assert_eq!(
+            classify_reason("new function, no base version to compare against"),
+            "new_function"
+        );
         assert_eq!(classify_reason("removed in this change"), "removed");
-        assert_eq!(classify_reason("base version could not be parsed; cannot diff"), "base_unparseable");
+        assert_eq!(
+            classify_reason("base version could not be parsed; cannot diff"),
+            "base_unparseable"
+        );
         assert_eq!(classify_reason("something we never emit"), "other");
     }
 
     #[test]
     fn event_json_is_exact_and_deterministic() {
         let items = vec![
-            item("a", ReviewVerdict::Equivalent { n: 300, not_judged: 0 }),
-            item("b", ReviewVerdict::Counterexample {
-                input: "(1)".into(),
-                candidate: "1".into(),
-                reference: "2".into(),
-                judged: 1,
-                disagreeing: 1,
-                stopped: String::new(),
-            }),
-            item("c", ReviewVerdict::Error { reason: "boom".into() }),
+            item(
+                "a",
+                ReviewVerdict::Equivalent {
+                    n: 300,
+                    not_judged: 0,
+                },
+            ),
+            item(
+                "b",
+                ReviewVerdict::Counterexample {
+                    input: "(1)".into(),
+                    candidate: "1".into(),
+                    reference: "2".into(),
+                    judged: 1,
+                    disagreeing: 1,
+                    stopped: String::new(),
+                },
+            ),
+            item(
+                "c",
+                ReviewVerdict::Error {
+                    reason: "boom".into(),
+                },
+            ),
         ];
         let unchecked = vec![
-            ("d".to_string(), "no supported type hint on every parameter".to_string()),
-            ("e".to_string(), "async function, not checked in this version".to_string()),
-            ("f".to_string(), "no supported type hint on every parameter".to_string()),
+            (
+                "d".to_string(),
+                "no supported type hint on every parameter".to_string(),
+            ),
+            (
+                "e".to_string(),
+                "async function, not checked in this version".to_string(),
+            ),
+            (
+                "f".to_string(),
+                "no supported type hint on every parameter".to_string(),
+            ),
         ];
         let json = build_event(&items, &unchecked, "python", "cli", "local", 20649);
         let expected = format!(

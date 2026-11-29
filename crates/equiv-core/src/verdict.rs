@@ -23,7 +23,10 @@ impl ProofEvidence {
     /// the call-site count. Hidden from docs to keep the API surface honest.
     #[doc(hidden)]
     pub fn mint_unsat(unroll_k: u32, solver_steps: u64) -> Self {
-        ProofEvidence { unroll_k, solver_steps }
+        ProofEvidence {
+            unroll_k,
+            solver_steps,
+        }
     }
 
     pub fn unroll_k(&self) -> u32 {
@@ -99,9 +102,11 @@ impl Verdict {
                 Value::Array(args.iter().map(|a| Value::Uint(*a)).collect()),
                 Value::Uint(*trap as u64),
             ]),
-            Verdict::TestedN { n_cases, seed } => {
-                Value::Array(vec![Value::Uint(2), Value::Uint(*n_cases), Value::Uint(*seed)])
-            }
+            Verdict::TestedN { n_cases, seed } => Value::Array(vec![
+                Value::Uint(2),
+                Value::Uint(*n_cases),
+                Value::Uint(*seed),
+            ]),
             Verdict::Unknown(r) => Value::Array(vec![Value::Uint(3), Value::Uint(r.code())]),
         }
     }

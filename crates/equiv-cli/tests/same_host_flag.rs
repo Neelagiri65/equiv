@@ -13,7 +13,14 @@ fn dir(name: &str) -> PathBuf {
 
 fn git(d: &Path, args: &[&str]) {
     let ok = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .current_dir(d)
         .output()
@@ -26,8 +33,20 @@ fn git(d: &Path, args: &[&str]) {
 const OPAQUE: &str = "def _h(x):\n    return x * 2.0\n\ndef f(x):\n    return _h(x)\n";
 
 fn run(d: &Path, args: &[&str]) -> (Option<i32>, String) {
-    let out = Command::new(BIN).args(args).current_dir(d).env("EQUIV_METRICS", "off").output().unwrap();
-    (out.status.code(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    let out = Command::new(BIN)
+        .args(args)
+        .current_dir(d)
+        .env("EQUIV_METRICS", "off")
+        .output()
+        .unwrap();
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
 }
 
 #[test]
@@ -39,7 +58,11 @@ fn review_same_host_judges_and_says_so() {
     assert_eq!(plain, Some(2), "refused by default: {out}");
     let (code, out) = run(&d, &["review", "c.py", "r.py", "f", "float", "--same-host"]);
     assert_eq!(code, Some(0), "{out}");
-    assert!(out.lines().any(|l| l.starts_with("tier:") && l.contains("same-host")), "{out}");
+    assert!(
+        out.lines()
+            .any(|l| l.starts_with("tier:") && l.contains("same-host")),
+        "{out}"
+    );
 }
 
 #[test]
@@ -53,7 +76,19 @@ fn review_pr_same_host() {
     std::fs::write(d.join(".equiv-review"), "m.py : f : float\n").unwrap();
     let (plain, out) = run(&d, &["review-pr", ".equiv-review", "--base", "HEAD"]);
     assert_eq!(plain, Some(2), "{out}");
-    let (code, out) = run(&d, &["review-pr", ".equiv-review", "--base", "HEAD", "--same-host"]);
+    let (code, out) = run(
+        &d,
+        &[
+            "review-pr",
+            ".equiv-review",
+            "--base",
+            "HEAD",
+            "--same-host",
+        ],
+    );
     assert_eq!(code, Some(0), "{out}");
-    assert!(out.contains("SAME HOST ONLY"), "the PR comment says it: {out}");
+    assert!(
+        out.contains("SAME HOST ONLY"),
+        "the PR comment says it: {out}"
+    );
 }
