@@ -3,11 +3,12 @@ name = "equiv-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false   # shipped as the equiv binary, not on crates.io; lets cargo-deny allow the path dependencies
 description = "eqc contract format: AST, canonical encoding, receipts, verdicts"
 
 [dependencies]
 sha2 = "0.10"
-ed25519-dalek = "2"
+ed25519-dalek = "3"
 getrandom = "0.2"
 
 [dev-dependencies]

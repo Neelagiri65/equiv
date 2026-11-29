@@ -1,0 +1,24 @@
+# Dependency policy, checked by `cargo deny check` (the deps job in .github/workflows/tests.yml).
+# advisories: no crate with a published security advisory (RustSec), and no yanked crate.
+# licenses: only the permissive licences below; equiv itself is Apache-2.0.
+# bans: one version of each crate where possible (warned, not denied).
+# sources: crates come from crates.io only, never from a git repository.
+
+[graph]
+all-features = true
+
+[advisories]
+yanked = "deny"
+
+[licenses]
+allow = ["Apache-2.0", "Apache-2.0 WITH LLVM-exception", "MIT", "BSD-3-Clause", "0BSD", "Unicode-3.0", "Zlib", "ISC"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

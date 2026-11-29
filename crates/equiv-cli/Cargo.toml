@@ -3,6 +3,7 @@ name = "equiv-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false   # shipped as the equiv binary, not on crates.io; lets cargo-deny allow the path dependencies
 repository.workspace = true
 description = "equiv: deterministic checker for AI-emitted WASM artifacts"
 
@@ -22,3 +23,7 @@ libc = "0.2"
 [dev-dependencies]
 wat = "1"
 sha2 = "0.10"
+
+# Not published to crates.io, still built and released by cargo-dist.
+[package.metadata.dist]
+dist = true

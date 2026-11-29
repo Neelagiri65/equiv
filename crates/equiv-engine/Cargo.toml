@@ -3,6 +3,7 @@ name = "equiv-engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+publish = false   # shipped as the equiv binary, not on crates.io; lets cargo-deny allow the path dependencies
 description = "equiv checking engine: WASM frontend, differential tester (BMC to come)"
 
 [dependencies]
