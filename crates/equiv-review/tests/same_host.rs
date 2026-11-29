@@ -5,7 +5,7 @@
 //! this machine only: bound into the receipt, tier `tested-same-host`, and
 //! said in the provenance, so it can never pass as a cross-host verdict.
 //! Written before the change (holdout).
-use equiv_review::{provenance_note, review, ArgType, ReviewSpec, ReviewVerdict, DEFAULT_BUDGET};
+use equiv_review::{ArgType, DEFAULT_BUDGET, ReviewSpec, ReviewVerdict, provenance_note, review};
 use std::io::Write;
 
 fn tmp(name: &str, body: &str) -> std::path::PathBuf {
@@ -16,7 +16,17 @@ fn tmp(name: &str, body: &str) -> std::path::PathBuf {
 }
 
 fn spec(args: Vec<ArgType>, same_host: bool) -> ReviewSpec {
-    ReviewSpec { func: "f".into(), args, n: 300, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host, hinted: false }
+    ReviewSpec {
+        func: "f".into(),
+        args,
+        n: 300,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host,
+        hinted: false,
+    }
 }
 
 // An opaque helper (stands in for a compiled or sandboxed twin).
@@ -28,7 +38,11 @@ fn default_still_refuses_an_opaque_float_callee() {
     let c = tmp("o_c.py", OPAQUE);
     let r = tmp("o_r.py", PLAIN);
     let rec = review(&c, &r, &spec(vec![ArgType::Float], false)).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Refused { .. }), "{:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Refused { .. }),
+        "{:?}",
+        rec.verdict
+    );
     assert_eq!(rec.tier, "tested");
 }
 
@@ -37,26 +51,51 @@ fn same_host_judges_an_opaque_float_callee() {
     let c = tmp("o2_c.py", OPAQUE);
     let r = tmp("o2_r.py", PLAIN);
     let rec = review(&c, &r, &spec(vec![ArgType::Float], true)).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Equivalent { .. }), "{:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Equivalent { .. }),
+        "{:?}",
+        rec.verdict
+    );
     assert_eq!(rec.tier, "tested-same-host");
-    assert!(provenance_note(&rec).contains("same-host"), "{}", provenance_note(&rec));
+    assert!(
+        provenance_note(&rec).contains("same-host"),
+        "{}",
+        provenance_note(&rec)
+    );
 }
 
 #[test]
 fn same_host_judges_libm_and_finds_a_float_difference() {
     // round(x, 3) vs a hand-rolled version that differs on some inputs.
-    let c = tmp("l_c.py", "import math\n\ndef f(x, n):\n    return round(x, n) + 0.0 * math.sin(0.0)\n");
-    let r = tmp("l_r.py", "def f(x, n):\n    return float(int(x * 10 ** n)) / 10 ** n if abs(x) < 1e15 else x\n");
+    let c = tmp(
+        "l_c.py",
+        "import math\n\ndef f(x, n):\n    return round(x, n) + 0.0 * math.sin(0.0)\n",
+    );
+    let r = tmp(
+        "l_r.py",
+        "def f(x, n):\n    return float(int(x * 10 ** n)) / 10 ** n if abs(x) < 1e15 else x\n",
+    );
     // n stays small (10 ** n with a huge n would just be slow, not a test).
     let ndig = |same_host| {
         let mut s = spec(vec![ArgType::Float, ArgType::Int], same_host);
-        s.domains = vec![equiv_review::Domain::Any, equiv_review::Domain::IntRange(0, 6)];
+        s.domains = vec![
+            equiv_review::Domain::Any,
+            equiv_review::Domain::IntRange(0, 6),
+        ];
         s
     };
     let plain = review(&c, &r, &ndig(false)).expect("no safety stop");
-    assert!(matches!(plain.verdict, ReviewVerdict::Refused { .. }), "{:?}", plain.verdict);
+    assert!(
+        matches!(plain.verdict, ReviewVerdict::Refused { .. }),
+        "{:?}",
+        plain.verdict
+    );
     let rec = review(&c, &r, &ndig(true)).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Counterexample { .. }), "{:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Counterexample { .. }),
+        "{:?}",
+        rec.verdict
+    );
     assert_eq!(rec.tier, "tested-same-host");
 }
 
@@ -79,5 +118,9 @@ fn same_host_lifts_only_the_cross_host_float_refusal() {
     let c = tmp("s_c.py", "def f(x):\n    return {x}\n");
     let r = tmp("s_r.py", "def f(x):\n    return {x}\n");
     let rec = review(&c, &r, &spec(vec![ArgType::Float], true)).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Refused { .. }), "{:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Refused { .. }),
+        "{:?}",
+        rec.verdict
+    );
 }

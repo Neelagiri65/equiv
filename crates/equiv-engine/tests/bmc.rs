@@ -2,7 +2,7 @@
 
 use equiv_core::parse_contract;
 use equiv_core::verdict::Verdict;
-use equiv_engine::{check, DiffConfig};
+use equiv_engine::{DiffConfig, check};
 
 fn wasm(wat_src: &str) -> Vec<u8> {
     wat::parse_str(wat_src).expect("fixture WAT must assemble")
@@ -180,7 +180,10 @@ fn ac3_single_minting_site() {
         }
         n
     }
-    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf();
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
     let engine_src = crates.join("equiv-engine/src");
     let cli_src = crates.join("equiv-cli/src");
     assert_eq!(
@@ -294,7 +297,10 @@ fn buggy_loop_gets_counterexample() {
     let r = check(&wasm(buggy), &c, &DiffConfig::default());
     match &r.verdict {
         Verdict::Counterexample { args, .. } => {
-            assert!(args[0] >= 1, "n=0 is not a witness for the off-by-one: {args:?}")
+            assert!(
+                args[0] >= 1,
+                "n=0 is not a witness for the off-by-one: {args:?}"
+            )
         }
         v => panic!("expected counterexample, got {v:?}"),
     }

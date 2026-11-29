@@ -32,24 +32,41 @@ const SECRETS: &[&str] = &[
 #[test]
 fn candidate_cannot_read_credentials_from_the_environment() {
     let d = dir("secrets");
-    let keys = SECRETS.iter().map(|k| format!("'{k}'")).collect::<Vec<_>>().join(", ");
+    let keys = SECRETS
+        .iter()
+        .map(|k| format!("'{k}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
     std::fs::write(
         d.join("cand.py"),
         format!("import os\ndef f(s):\n    return ','.join(os.environ.get(k, 'absent') for k in [{keys}])\n"),
     )
     .unwrap();
     let absent = vec!["absent"; SECRETS.len()].join(",");
-    std::fs::write(d.join("ref.py"), format!("def f(s):\n    return '{absent}'\n")).unwrap();
+    std::fs::write(
+        d.join("ref.py"),
+        format!("def f(s):\n    return '{absent}'\n"),
+    )
+    .unwrap();
     let mut c = Command::new(BIN);
-    c.args(["review", "cand.py", "ref.py", "f", "str", "20", "1"]).current_dir(&d).env("EQUIV_METRICS", "off");
+    c.args(["review", "cand.py", "ref.py", "f", "str", "20", "1"])
+        .current_dir(&d)
+        .env("EQUIV_METRICS", "off");
     for k in SECRETS {
         c.env(k, FAKE);
     }
     let out = c.output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(!stdout.contains(FAKE) && !stderr.contains(FAKE), "a credential reached the evaluated code:\n{stdout}{stderr}");
-    assert_eq!(out.status.code(), Some(0), "expected EQUIVALENT:\n{stdout}{stderr}");
+    assert!(
+        !stdout.contains(FAKE) && !stderr.contains(FAKE),
+        "a credential reached the evaluated code:\n{stdout}{stderr}"
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "expected EQUIVALENT:\n{stdout}{stderr}"
+    );
 }
 
 #[test]
@@ -57,8 +74,16 @@ fn pythonpath_still_reaches_the_evaluator() {
     let d = dir("pythonpath");
     let lib = d.join("lib");
     std::fs::create_dir_all(&lib).unwrap();
-    std::fs::write(lib.join("equiv_env_helper.py"), "def double(s):\n    return s + s\n").unwrap();
-    std::fs::write(d.join("cand.py"), "from equiv_env_helper import double\ndef f(s):\n    return double(s)\n").unwrap();
+    std::fs::write(
+        lib.join("equiv_env_helper.py"),
+        "def double(s):\n    return s + s\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("cand.py"),
+        "from equiv_env_helper import double\ndef f(s):\n    return double(s)\n",
+    )
+    .unwrap();
     std::fs::write(d.join("ref.py"), "def f(s):\n    return s * 2\n").unwrap();
     let out = Command::new(BIN)
         .args(["review", "cand.py", "ref.py", "f", "str", "20", "1"])

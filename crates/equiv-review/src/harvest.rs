@@ -27,7 +27,7 @@
 //! a run over the same files. Extra inputs cannot cause a false alarm: both
 //! versions get the same input, and any disagreement is a real one.
 
-use super::{evaluator_command, hex, sha256, ArgType, PyVal, INT_ENVELOPE, STR_LEN_CAP};
+use super::{ArgType, INT_ENVELOPE, PyVal, STR_LEN_CAP, evaluator_command, hex, sha256};
 use std::path::{Path, PathBuf};
 
 /// One harvested call: a value per argument position, `None` where the call
@@ -175,19 +175,29 @@ pub fn python_files(root: &Path) -> Vec<PathBuf> {
             out
         }
     };
-    files.retain(|p| std::fs::metadata(p).map(|m| m.is_file() && m.len() <= FILE_CAP_BYTES).unwrap_or(false));
+    files.retain(|p| {
+        std::fs::metadata(p)
+            .map(|m| m.is_file() && m.len() <= FILE_CAP_BYTES)
+            .unwrap_or(false)
+    });
     files.sort();
     files.dedup();
     files
 }
 
 fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         let name = e.file_name();
         let name = name.to_string_lossy();
-        if name.starts_with('.') || name == "__pycache__" || name == "node_modules" || name == "target" {
+        if name.starts_with('.')
+            || name == "__pycache__"
+            || name == "node_modules"
+            || name == "target"
+        {
             continue;
         }
         if p.is_dir() {
@@ -225,12 +235,21 @@ pub fn harvest(wanted: &[(String, PathBuf, Vec<ArgType>)], files: &[PathBuf]) ->
     if wanted.is_empty() || files.is_empty() {
         return result;
     }
-    let spec_txt: String = wanted.iter().map(|(n, p, _)| format!("{n}\t{}\n", p.display())).collect();
+    let spec_txt: String = wanted
+        .iter()
+        .map(|(n, p, _)| format!("{n}\t{}\n", p.display()))
+        .collect();
     let files_txt: String = files.iter().map(|p| format!("{}\n", p.display())).collect();
     // The script and its two argument files live in a directory of our own
     // (see `PrivateDir`), removed when this function returns by any path.
-    let Some(dir) = PrivateDir::create() else { return result };
-    let (sp, fp, pp) = (dir.0.join("spec.txt"), dir.0.join("files.txt"), dir.0.join("harvest.py"));
+    let Some(dir) = PrivateDir::create() else {
+        return result;
+    };
+    let (sp, fp, pp) = (
+        dir.0.join("spec.txt"),
+        dir.0.join("files.txt"),
+        dir.0.join("harvest.py"),
+    );
     let script = HARVEST_PY.replace("__ROWS_CAP__", &PARAMETRIZE_ROWS_CAP.to_string());
     if std::fs::write(&sp, &spec_txt).is_err()
         || std::fs::write(&fp, &files_txt).is_err()
@@ -238,14 +257,21 @@ pub fn harvest(wanted: &[(String, PathBuf, Vec<ArgType>)], files: &[PathBuf]) ->
     {
         return result;
     }
-    let out = evaluator_command().arg(&pp).arg(&sp).arg(&fp).env("PYTHONDONTWRITEBYTECODE", "1").output();
+    let out = evaluator_command()
+        .arg(&pp)
+        .arg(&sp)
+        .arg(&fp)
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .output();
     let Ok(out) = out else { return result };
     if !out.status.success() {
         return result;
     }
     let mut seen: Vec<std::collections::BTreeSet<String>> = vec![Default::default(); wanted.len()];
     for line in String::from_utf8_lossy(&out.stdout).lines() {
-        let Some((name, rest)) = line.split_once('\t') else { continue };
+        let Some((name, rest)) = line.split_once('\t') else {
+            continue;
+        };
         for (k, (wname, _, sig)) in wanted.iter().enumerate() {
             if wname != name || result[k].len() >= HARVEST_CAP {
                 continue;
@@ -258,7 +284,10 @@ pub fn harvest(wanted: &[(String, PathBuf, Vec<ArgType>)], files: &[PathBuf]) ->
             if slots.iter().all(Option::is_none) {
                 continue;
             }
-            let key: String = slots.iter().map(|s| s.as_ref().map(|v| v.to_py()).unwrap_or_default() + "\u{0}").collect();
+            let key: String = slots
+                .iter()
+                .map(|s| s.as_ref().map(|v| v.to_py()).unwrap_or_default() + "\u{0}")
+                .collect();
             if seen[k].insert(key) {
                 result[k].push(slots);
             }
@@ -321,7 +350,12 @@ fn random_name(attempt: u32) -> [u8; 16] {
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
     h.write_u32(attempt);
     let local = 0u8;
-    let seed = format!("{}\u{0}{:p}\u{0}{}\u{0}{attempt}", std::process::id(), &local, h.finish());
+    let seed = format!(
+        "{}\u{0}{:p}\u{0}{}\u{0}{attempt}",
+        std::process::id(),
+        &local,
+        h.finish()
+    );
     out.copy_from_slice(&sha256(seed.as_bytes())[..16]);
     out
 }
@@ -330,7 +364,10 @@ fn unhex(s: &str) -> Option<String> {
     if s.len() % 2 != 0 {
         return None;
     }
-    let bytes: Option<Vec<u8>> = (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok()).collect();
+    let bytes: Option<Vec<u8>> = (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect();
     String::from_utf8(bytes?).ok()
 }
 
@@ -346,10 +383,16 @@ fn decode(raw: &str, ty: ArgType) -> Option<PyVal> {
         ("s", ArgType::Str) => PyVal::Str(unhex(body)?),
         ("e", ArgType::ListInt) => PyVal::ListInt(Vec::new()),
         ("e", ArgType::ListStr) => PyVal::ListStr(Vec::new()),
-        ("li", ArgType::ListInt) => {
-            PyVal::ListInt(body.split(',').map(|x| x.parse().ok()).collect::<Option<Vec<i64>>>()?)
-        }
-        ("ls", ArgType::ListStr) => PyVal::ListStr(body.split(',').map(unhex).collect::<Option<Vec<String>>>()?),
+        ("li", ArgType::ListInt) => PyVal::ListInt(
+            body.split(',')
+                .map(|x| x.parse().ok())
+                .collect::<Option<Vec<i64>>>()?,
+        ),
+        ("ls", ArgType::ListStr) => PyVal::ListStr(
+            body.split(',')
+                .map(unhex)
+                .collect::<Option<Vec<String>>>()?,
+        ),
         ("d", ArgType::Dict) if body.is_empty() => PyVal::Dict(Vec::new()),
         ("d", ArgType::Dict) => PyVal::Dict(
             body.split(',')
@@ -364,7 +407,9 @@ fn decode(raw: &str, ty: ArgType) -> Option<PyVal> {
     let fits = match &v {
         PyVal::Str(s) => s.chars().count() as i64 <= STR_LEN_CAP,
         PyVal::ListInt(l) => l.len() <= LIST_CAP,
-        PyVal::ListStr(l) => l.len() <= LIST_CAP && l.iter().all(|s| s.chars().count() as i64 <= STR_LEN_CAP),
+        PyVal::ListStr(l) => {
+            l.len() <= LIST_CAP && l.iter().all(|s| s.chars().count() as i64 <= STR_LEN_CAP)
+        }
         PyVal::Dict(d) => d.len() <= LIST_CAP,
         _ => true,
     };
@@ -379,7 +424,9 @@ pub(crate) fn inside_envelope(v: &PyVal) -> bool {
     match v {
         PyVal::Int(n) => n.unsigned_abs() <= INT_ENVELOPE as u64,
         PyVal::ListInt(l) => l.iter().all(|n| n.unsigned_abs() <= INT_ENVELOPE as u64),
-        PyVal::Dict(d) => d.iter().all(|(_, n)| n.unsigned_abs() <= INT_ENVELOPE as u64),
+        PyVal::Dict(d) => d
+            .iter()
+            .all(|(_, n)| n.unsigned_abs() <= INT_ENVELOPE as u64),
         _ => true,
     }
 }
@@ -426,7 +473,10 @@ mod tests {
         std::fs::write(pa.join("x.txt"), "x").unwrap();
         drop(a);
         drop(b);
-        assert!(!pa.exists() && !pb.exists(), "the directory outlived its use");
+        assert!(
+            !pa.exists() && !pb.exists(),
+            "the directory outlived its use"
+        );
     }
 
     #[test]

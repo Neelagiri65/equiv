@@ -3,8 +3,8 @@
 //! there. They now live in a private directory that is gone when `harvest`
 //! returns. One test only: it points the process's temp directory elsewhere.
 //! (require python3 on PATH)
-use equiv_review::harvest::harvest;
 use equiv_review::ArgType;
+use equiv_review::harvest::harvest;
 
 #[test]
 fn harvest_leaves_nothing_in_the_temp_directory() {
@@ -19,11 +19,18 @@ fn harvest_leaves_nothing_in_the_temp_directory() {
         return; // a platform whose temp directory does not follow TMPDIR
     }
     std::fs::write(proj.join("cand.py"), "def f(n):\n    return n\n").unwrap();
-    std::fs::write(proj.join("test_f.py"), "def test_f():\n    assert f(41) == 41\n").unwrap();
+    std::fs::write(
+        proj.join("test_f.py"),
+        "def test_f():\n    assert f(41) == 41\n",
+    )
+    .unwrap();
     let wanted = vec![("f".to_string(), proj.join("cand.py"), vec![ArgType::Int])];
     let h = harvest(&wanted, &[proj.join("test_f.py")]).pop().unwrap();
     assert_eq!(h.len(), 1, "the call was harvested: {h:?}");
-    let left: Vec<String> =
-        std::fs::read_dir(&tmp).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    let left: Vec<String> = std::fs::read_dir(&tmp)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     assert!(left.is_empty(), "harvest left files behind: {left:?}");
 }

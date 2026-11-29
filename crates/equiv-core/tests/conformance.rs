@@ -3,7 +3,7 @@
 
 use equiv_core::ast::*;
 use equiv_core::cbor::{self, CborError, Value};
-use equiv_core::codec::{decode_contract, encode_contract, DecodeError};
+use equiv_core::codec::{DecodeError, decode_contract, encode_contract};
 use equiv_core::text::parse_contract;
 use equiv_core::verdict::{Receipt, UnknownReason, Verdict};
 
@@ -33,7 +33,11 @@ fn corpus_roundtrip() {
         let bytes = encode_contract(&c);
         let c2 = decode_contract(&bytes).unwrap_or_else(|e| panic!("{name}: decode {e:?}"));
         assert_eq!(c, c2, "{name}: decode(encode(c)) != c");
-        assert_eq!(bytes, encode_contract(&c2), "{name}: re-encode not byte-identical");
+        assert_eq!(
+            bytes,
+            encode_contract(&c2),
+            "{name}: re-encode not byte-identical"
+        );
     }
 }
 
@@ -125,7 +129,10 @@ fn ac5_unknown_opcode_rejected() {
         }
     }
     let tampered = cbor::to_bytes(&Value::Map(entries));
-    assert_eq!(decode_contract(&tampered), Err(DecodeError::UnknownOpcode(200)));
+    assert_eq!(
+        decode_contract(&tampered),
+        Err(DecodeError::UnknownOpcode(200))
+    );
 }
 
 /// AC-5: non-canonical CBOR (non-shortest-form int) is rejected.
@@ -168,7 +175,10 @@ fn forall_rules() {
   (post (forall_b 4 $n (forall_b 4 $n (eq idx idx))))
   (frame))
 "#;
-    assert!(parse_contract(nested).is_err(), "nested forall_b must be rejected");
+    assert!(
+        parse_contract(nested).is_err(),
+        "nested forall_b must be rejected"
+    );
 
     let too_big = r#"
 (contract eqc/0
@@ -177,7 +187,10 @@ fn forall_rules() {
   (post (forall_b 65537 $n (eq idx idx)))
   (frame))
 "#;
-    assert!(parse_contract(too_big).is_err(), "k > 65536 must be rejected");
+    assert!(
+        parse_contract(too_big).is_err(),
+        "k > 65536 must be rejected"
+    );
 
     let stray_idx = r#"
 (contract eqc/0
@@ -186,7 +199,10 @@ fn forall_rules() {
   (post (eq idx (c32 0)))
   (frame))
 "#;
-    assert!(parse_contract(stray_idx).is_err(), "idx outside forall_b must be rejected");
+    assert!(
+        parse_contract(stray_idx).is_err(),
+        "idx outside forall_b must be rejected"
+    );
 }
 
 /// Unknown parameters and unknown operators fail at parse time.
@@ -234,10 +250,21 @@ fn receipt_binds_hashes() {
 #[test]
 fn dr7_exit_codes() {
     assert_eq!(
-        Verdict::Counterexample { args: vec![], trap: false }.exit_code(),
+        Verdict::Counterexample {
+            args: vec![],
+            trap: false
+        }
+        .exit_code(),
         1
     );
-    assert_eq!(Verdict::TestedN { n_cases: 64, seed: 7 }.exit_code(), 0);
+    assert_eq!(
+        Verdict::TestedN {
+            n_cases: 64,
+            seed: 7
+        }
+        .exit_code(),
+        0
+    );
     assert_eq!(Verdict::Unknown(UnknownReason::VacuousPre).exit_code(), 2);
 }
 
@@ -256,7 +283,10 @@ fn receipt_verdict_distinguishes() {
         checker_version: "0.0.1".into(),
     };
     let mut tested = base.clone();
-    tested.verdict = Verdict::TestedN { n_cases: 64, seed: 7 };
+    tested.verdict = Verdict::TestedN {
+        n_cases: 64,
+        seed: 7,
+    };
     assert_ne!(base.to_bytes(), tested.to_bytes());
 }
 
@@ -277,7 +307,12 @@ fn ac5_cbor_shortest_form_boundaries() {
     ];
     for (v, bytes) in &uint_vectors {
         assert_eq!(&cbor::to_bytes(v), bytes, "encoding of {:?}", v);
-        assert_eq!(cbor::from_bytes(bytes), Ok(v.clone()), "decoding of {:?}", bytes);
+        assert_eq!(
+            cbor::from_bytes(bytes),
+            Ok(v.clone()),
+            "decoding of {:?}",
+            bytes
+        );
     }
 
     // Length heads for text / bytes / arrays: (value, expected head prefix)
@@ -293,16 +328,26 @@ fn ac5_cbor_shortest_form_boundaries() {
     ];
     for (v, head, total_len) in &len_vectors {
         let enc = cbor::to_bytes(v);
-        assert!(enc.starts_with(head), "head of {:?}: got {:02x?}", v, &enc[..head.len()]);
+        assert!(
+            enc.starts_with(head),
+            "head of {:?}: got {:02x?}",
+            v,
+            &enc[..head.len()]
+        );
         assert_eq!(enc.len(), *total_len, "total length of {:?}", v);
-        assert_eq!(cbor::from_bytes(&enc), Ok((*v).clone()), "roundtrip of {:?}", v);
+        assert_eq!(
+            cbor::from_bytes(&enc),
+            Ok((*v).clone()),
+            "roundtrip of {:?}",
+            v
+        );
     }
 
     // Decoder: non-shortest heads are rejected, exact-boundary heads accepted.
     for bad in [
-        vec![0x18, 23],                      // 23 needs no extra byte
-        vec![0x19, 0x00, 0xff],              // 255 fits in 1 extra byte
-        vec![0x1a, 0x00, 0x00, 0xff, 0xff],  // 65535 fits in 2 extra bytes
+        vec![0x18, 23],                     // 23 needs no extra byte
+        vec![0x19, 0x00, 0xff],             // 255 fits in 1 extra byte
+        vec![0x1a, 0x00, 0x00, 0xff, 0xff], // 65535 fits in 2 extra bytes
     ] {
         assert_eq!(
             cbor::from_bytes(&bad),

@@ -5,18 +5,33 @@
 //! wider ranges, inside the declared domain. Every diverging case here
 //! agreed on all inputs before the change.
 //! (require python3 on PATH)
-use equiv_review::{review, ArgType, Domain, ReviewReceipt, ReviewSpec, ReviewVerdict, DEFAULT_BUDGET, DEFAULT_N};
+use equiv_review::{
+    ArgType, DEFAULT_BUDGET, DEFAULT_N, Domain, ReviewReceipt, ReviewSpec, ReviewVerdict, review,
+};
 use std::path::PathBuf;
 
 fn run_n(name: &str, cand: &str, refr: &str, sig: &str, n: u32) -> ReviewReceipt {
     let d = std::env::temp_dir().join(format!("equiv_elem_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&d);
-    let (c, r): (PathBuf, PathBuf) = (d.join(format!("{name}_c.py")), d.join(format!("{name}_r.py")));
+    let (c, r): (PathBuf, PathBuf) = (
+        d.join(format!("{name}_c.py")),
+        d.join(format!("{name}_r.py")),
+    );
     std::fs::write(&c, cand).unwrap();
     std::fs::write(&r, refr).unwrap();
     let (t, dm) = ArgType::parse_domain(sig).unwrap();
     let domains = if dm == Domain::Any { vec![] } else { vec![dm] };
-    let spec = ReviewSpec { func: "f".into(), args: vec![t], n, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains, same_host: false, hinted: false };
+    let spec = ReviewSpec {
+        func: "f".into(),
+        args: vec![t],
+        n,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains,
+        same_host: false,
+        hinted: false,
+    };
     review(&c, &r, &spec).expect("no safety stop")
 }
 
@@ -44,7 +59,11 @@ fn a_list_element_on_a_source_threshold_is_tried() {
     let cand = "def f(xs):\n    return [x for x in xs if x > 100]\n";
     let rec = run("thr", cand, refr, "list[int]");
     assert!(counterexample(&rec).contains("100"), "{:?}", rec.verdict);
-    assert!(rec.inputs.literal > 0, "elements were not aimed at the literal: {:?}", rec.inputs);
+    assert!(
+        rec.inputs.literal > 0,
+        "elements were not aimed at the literal: {:?}",
+        rec.inputs
+    );
     // A negative threshold too.
     let refr = "def f(xs):\n    return [x for x in xs if x >= -300]\n";
     let cand = "def f(xs):\n    return [x for x in xs if x > -300]\n";
@@ -67,7 +86,10 @@ fn a_dict_value_on_a_source_threshold_is_tried() {
     // The key and the value must meet: a literal key with a literal value.
     let refr = "def f(d):\n    return d.get('port', 0) >= 8080\n";
     let cand = "def f(d):\n    return d.get('port', 0) > 8080\n";
-    assert_eq!(counterexample(&run("dkey", cand, refr, "dict")), "({'port': 8080})");
+    assert_eq!(
+        counterexample(&run("dkey", cand, refr, "dict")),
+        "({'port': 8080})"
+    );
 }
 
 #[test]
@@ -89,7 +111,12 @@ fn element_values_respect_the_declared_domain() {
     assert!(judged(&rec) > 100, "{:?}", rec.verdict);
     // One-character strings: a longer literal is never put in a list.
     let refr = "def f(xs):\n    return 'stop' in xs\n";
-    let rec = run("dom_one", "def f(xs):\n    return False\n", refr, "list[str[1]]");
+    let rec = run(
+        "dom_one",
+        "def f(xs):\n    return False\n",
+        refr,
+        "list[str[1]]",
+    );
     assert!(judged(&rec) > 100, "{:?}", rec.verdict);
 }
 
@@ -111,7 +138,10 @@ fn a_correct_rewrite_still_agrees_and_the_case_count_stays_close() {
     let n = judged(&run("same", cand, refr, "list[int]"));
     // 1,45x before the change for a source with no literal; the extra cases
     // are bounded (a share of the random count plus the literal-aimed lists).
-    assert!((1453..=2180).contains(&n), "list[int] review judged {n} inputs");
+    assert!(
+        (1453..=2180).contains(&n),
+        "list[int] review judged {n} inputs"
+    );
     let refr = "def f(d):\n    return sorted(d.items())\n";
     let n = judged(&run("samed", refr, refr, "dict"));
     assert!(n <= 2040, "dict review judged {n} inputs");
@@ -125,7 +155,9 @@ fn an_expensive_element_does_not_end_the_review() {
     let src = "def f(xs):\n    t = 0\n    for x in xs:\n        for _ in range(abs(x)):\n            t += 1\n            t += 1\n            t += 1\n    return t\n";
     let rec = run("cost", src, src, "list[int]");
     match rec.verdict {
-        ReviewVerdict::Equivalent { n, not_judged } => assert!(n > 1000 && not_judged > 0, "n {n}, not judged {not_judged}"),
+        ReviewVerdict::Equivalent { n, not_judged } => {
+            assert!(n > 1000 && not_judged > 0, "n {n}, not judged {not_judged}")
+        }
         v => panic!("{v:?}"),
     }
 }

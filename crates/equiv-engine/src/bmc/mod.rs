@@ -14,7 +14,10 @@ use term::{Arena, TId, Term};
 pub enum Outcome {
     Proved(ProofEvidence),
     /// SAT model, already replayed and confirmed against the interpreter.
-    Counterexample { args: Vec<u64>, trap: bool },
+    Counterexample {
+        args: Vec<u64>,
+        trap: bool,
+    },
     /// Model failed concrete replay: solver/encoder disagreement, a bug
     /// surfaced honestly, never reported as a counterexample.
     Disagreement,
@@ -99,14 +102,23 @@ fn tr(e: &Expr, ar: &mut Arena, params: &[ValType], result: Option<TId>) -> Resu
             if ar.width(bt) != w {
                 return Err(());
             }
-            ar.add(Term::Bin { op: *op, w, a: at, b: bt })
+            ar.add(Term::Bin {
+                op: *op,
+                w,
+                a: at,
+                b: bt,
+            })
         }
         Expr::Zext(a) => {
             let at = tr(a, ar, params, result)?;
             if ar.width(at) != 32 {
                 return Err(());
             }
-            ar.add(Term::Ext { a: at, w: 64, signed: false })
+            ar.add(Term::Ext {
+                a: at,
+                w: 64,
+                signed: false,
+            })
         }
         Expr::Wrap(a) => {
             let at = tr(a, ar, params, result)?;
@@ -121,7 +133,11 @@ fn tr(e: &Expr, ar: &mut Arena, params: &[ValType], result: Option<TId>) -> Resu
             if ar.width(at) != ar.width(bt) {
                 return Err(());
             }
-            ar.add(Term::Cmp { op: *op, a: at, b: bt })
+            ar.add(Term::Cmp {
+                op: *op,
+                a: at,
+                b: bt,
+            })
         }
         Expr::Band(a, b) => {
             let at = tr_bool(a, ar, params, result)?;
@@ -151,7 +167,12 @@ fn tr(e: &Expr, ar: &mut Arena, params: &[ValType], result: Option<TId>) -> Resu
             if ar.width(bt) != w {
                 return Err(());
             }
-            ar.add(Term::Ite { c: ct, a: at, b: bt, w })
+            ar.add(Term::Ite {
+                c: ct,
+                a: at,
+                b: bt,
+                w,
+            })
         }
         // Memory, regions, forall: not in the scalar envelope.
         _ => return Err(()),
@@ -170,7 +191,9 @@ fn tr_bool(e: &Expr, ar: &mut Arena, params: &[ValType], result: Option<TId>) ->
 }
 
 fn scalar_types(types: &[ValType]) -> bool {
-    types.iter().all(|t| matches!(t, ValType::I32 | ValType::I64))
+    types
+        .iter()
+        .all(|t| matches!(t, ValType::I32 | ValType::I64))
 }
 
 pub fn try_prove(wasm_bytes: &[u8], contract: &Contract) -> Outcome {
@@ -235,11 +258,12 @@ pub fn try_prove(wasm_bytes: &[u8], contract: &Contract) -> Outcome {
 
     let mut blaster = blast::Blaster::new();
     let arg_bits = fresh_args(&mut blaster);
-    let unroll_used = if symres.incomplete.is_some() || body.ops.iter().any(|o| matches!(o, sym::MiniOp::Loop)) {
-        symres.unroll_k
-    } else {
-        0
-    };
+    let unroll_used =
+        if symres.incomplete.is_some() || body.ops.iter().any(|o| matches!(o, sym::MiniOp::Loop)) {
+            symres.unroll_k
+        } else {
+            0
+        };
     match blaster.solve_assert(&ar, formula, &arg_bits) {
         Err(_) => Outcome::Unsuitable,
         Ok(None) => {
@@ -248,7 +272,10 @@ pub fn try_prove(wasm_bytes: &[u8], contract: &Contract) -> Outcome {
             Outcome::Proved(ProofEvidence::mint_unsat(unroll_used, blaster.clauses))
         }
         Ok(Some(args)) => match crate::difftest::replay_scalar(wasm_bytes, contract, &args) {
-            Some(r) if r.violates => Outcome::Counterexample { args, trap: r.trapped },
+            Some(r) if r.violates => Outcome::Counterexample {
+                args,
+                trap: r.trapped,
+            },
             // Model doesn't violate concretely. With loops in play the
             // SAT witness may be a bound overflow, not a bug. Honest
             // fallback. Loop-free, it's an encoder/solver bug.

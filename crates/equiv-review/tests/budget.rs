@@ -5,7 +5,7 @@
 //! deterministic units (Python line and jump events), never wall-clock time,
 //! so the same budget gives the same verdict on every host. The budget is part
 //! of the spec and is written into the receipt. Requires python3 >= 3.12.
-use equiv_review::{review, ArgType, ReviewSpec, ReviewVerdict, DEFAULT_BUDGET};
+use equiv_review::{ArgType, DEFAULT_BUDGET, ReviewSpec, ReviewVerdict, review};
 use std::io::Write;
 
 fn tmp(name: &str, body: &str) -> std::path::PathBuf {
@@ -16,7 +16,17 @@ fn tmp(name: &str, body: &str) -> std::path::PathBuf {
 }
 
 fn spec(func: &str, args: Vec<ArgType>, budget: u64) -> ReviewSpec {
-    ReviewSpec { func: func.into(), args, n: 50, seed: 1, budget, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+    ReviewSpec {
+        func: func.into(),
+        args,
+        n: 50,
+        seed: 1,
+        budget,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    }
 }
 
 fn reason(v: &ReviewVerdict) -> &str {
@@ -32,11 +42,21 @@ const TERMINATES: &str = "def f(x):\n    return x\n";
 fn infinite_loop_is_could_not_check_with_reason() {
     let cand = tmp("loop_c", "def f(x):\n    while True:\n        pass\n");
     let refr = tmp("loop_r", TERMINATES);
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET)).expect("no safety stop");
+    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET))
+        .expect("no safety stop");
     let why = reason(&r.verdict);
-    assert!(why.contains("step budget"), "reason must name the budget: {why}");
-    assert!(why.contains(&DEFAULT_BUDGET.to_string()), "reason must state the budget value: {why}");
-    assert!(why.contains("candidate"), "reason must say which side ran out: {why}");
+    assert!(
+        why.contains("step budget"),
+        "reason must name the budget: {why}"
+    );
+    assert!(
+        why.contains(&DEFAULT_BUDGET.to_string()),
+        "reason must state the budget value: {why}"
+    );
+    assert!(
+        why.contains("candidate"),
+        "reason must say which side ran out: {why}"
+    );
     assert_eq!(r.verdict.exit_code(), 2, "could not check is never green");
 }
 
@@ -44,7 +64,8 @@ fn infinite_loop_is_could_not_check_with_reason() {
 fn reference_side_running_out_is_named() {
     let cand = tmp("refloop_c", TERMINATES);
     let refr = tmp("refloop_r", "def f(x):\n    while True: pass\n");
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET)).expect("no safety stop");
+    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET))
+        .expect("no safety stop");
     let why = reason(&r.verdict);
     assert!(why.contains("reference"), "{why}");
 }
@@ -58,7 +79,8 @@ fn swallowing_the_budget_exception_does_not_escape() {
         "def f(x):\n    while True:\n        try:\n            while True:\n                x += 1\n        except:\n            pass\n",
     );
     let refr = tmp("swallow_r", TERMINATES);
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET)).expect("no safety stop");
+    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET))
+        .expect("no safety stop");
     assert!(reason(&r.verdict).contains("step budget"));
 }
 
@@ -75,17 +97,29 @@ fn single_line_loops_are_counted() {
     {
         let cand = tmp(&format!("oneline_{i}"), body);
         let refr = tmp(&format!("oneline_r_{i}"), TERMINATES);
-        let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET)).expect("no safety stop");
+        let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET))
+            .expect("no safety stop");
         assert!(reason(&r.verdict).contains("step budget"), "shape {i}");
     }
 }
 
 #[test]
 fn ordinary_loops_fit_the_default_budget() {
-    let cand = tmp("short_c", "def f(n):\n    s = 0\n    for i in range(abs(n) % 1000):\n        s += i\n    return s\n");
-    let refr = tmp("short_r", "def f(n):\n    k = abs(n) % 1000\n    return k * (k - 1) // 2\n");
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET)).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", r.verdict);
+    let cand = tmp(
+        "short_c",
+        "def f(n):\n    s = 0\n    for i in range(abs(n) % 1000):\n        s += i\n    return s\n",
+    );
+    let refr = tmp(
+        "short_r",
+        "def f(n):\n    k = abs(n) % 1000\n    return k * (k - 1) // 2\n",
+    );
+    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET))
+        .expect("no safety stop");
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        r.verdict
+    );
 }
 
 #[test]
@@ -96,33 +130,61 @@ fn the_budget_decides_the_outcome_and_is_recorded() {
     let cand = tmp("bud_c", src);
     let refr = tmp("bud_r", src);
     let tight = review(&cand, &refr, &spec("f", vec![ArgType::Int], 10)).expect("no safety stop");
-    let roomy = review(&cand, &refr, &spec("f", vec![ArgType::Int], 100_000)).expect("no safety stop");
-    assert!(reason(&tight.verdict).contains("step budget of 10 "), "{:?}", tight.verdict);
-    assert!(matches!(roomy.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", roomy.verdict);
+    let roomy =
+        review(&cand, &refr, &spec("f", vec![ArgType::Int], 100_000)).expect("no safety stop");
+    assert!(
+        reason(&tight.verdict).contains("step budget of 10 "),
+        "{:?}",
+        tight.verdict
+    );
+    assert!(
+        matches!(roomy.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        roomy.verdict
+    );
     assert_eq!(tight.budget, 10);
     assert_eq!(roomy.budget, 100_000);
-    assert_ne!(tight.spec_sha256, roomy.spec_sha256, "budget is part of the spec");
+    assert_ne!(
+        tight.spec_sha256, roomy.spec_sha256,
+        "budget is part of the spec"
+    );
     let again = review(&cand, &refr, &spec("f", vec![ArgType::Int], 10)).expect("no safety stop");
-    assert_eq!(tight.to_bytes(), again.to_bytes(), "same budget, same receipt");
+    assert_eq!(
+        tight.to_bytes(),
+        again.to_bytes(),
+        "same budget, same receipt"
+    );
 }
 
 #[test]
 fn a_counterexample_found_first_still_stands() {
     // Diverges on every input except 777, where it would loop. The first case
     // already diverges, so the concrete counterexample is the verdict.
-    let cand = tmp("cex_c", "def f(x):\n    if x == 777:\n        while True: pass\n    return x + 1\n");
+    let cand = tmp(
+        "cex_c",
+        "def f(x):\n    if x == 777:\n        while True: pass\n    return x + 1\n",
+    );
     let refr = tmp("cex_r", TERMINATES);
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET)).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Counterexample { .. }), "got {:?}", r.verdict);
+    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET))
+        .expect("no safety stop");
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Counterexample { .. }),
+        "got {:?}",
+        r.verdict
+    );
 }
 
 #[test]
 fn module_that_loops_at_import_is_could_not_check() {
     let cand = tmp("imp_c", "while True:\n    pass\ndef f(x):\n    return x\n");
     let refr = tmp("imp_r", TERMINATES);
-    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET)).expect("no safety stop");
+    let r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET))
+        .expect("no safety stop");
     let why = reason(&r.verdict);
-    assert!(why.contains("step budget") && why.contains("loading"), "{why}");
+    assert!(
+        why.contains("step budget") && why.contains("loading"),
+        "{why}"
+    );
 }
 
 // The receipt of a budget-exhausted review is pinned. The reason text carries
@@ -134,8 +196,12 @@ fn golden_budget_receipt_id_is_stable() {
     let cand = tmp("gold_c", "def f(x):\n    while True:\n        pass\n");
     let refr = tmp("gold_r", TERMINATES);
     // python field pinned to the CI minor before hashing; see floats.rs.
-    let mut r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET)).expect("no safety stop");
+    let mut r = review(&cand, &refr, &spec("f", vec![ArgType::Int], DEFAULT_BUDGET))
+        .expect("no safety stop");
     r.python = "3.12".into();
     let id: String = r.sha256().iter().map(|b| format!("{b:02x}")).collect();
-    assert_eq!(id, "7fe0ee6b366bdd9d25b5b616c7aec00b3d60773be1083e9f7ba9387f25e1267b", "receipt-id drifted");
+    assert_eq!(
+        id, "7fe0ee6b366bdd9d25b5b616c7aec00b3d60773be1083e9f7ba9387f25e1267b",
+        "receipt-id drifted"
+    );
 }

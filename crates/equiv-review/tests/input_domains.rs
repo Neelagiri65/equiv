@@ -5,7 +5,7 @@
 //! domains (`int[lo..hi]`, `str[ascii]`, `str[1]`, also inside lists) keep the
 //! generator, corners and harvested literals inside the declared domain.
 //! Written before the change (holdout).
-use equiv_review::{review, ArgType, Domain, ReviewSpec, ReviewVerdict};
+use equiv_review::{ArgType, Domain, ReviewSpec, ReviewVerdict, review};
 use std::io::Write;
 
 fn tmp(name: &str, body: &str) -> std::path::PathBuf {
@@ -16,8 +16,10 @@ fn tmp(name: &str, body: &str) -> std::path::PathBuf {
 }
 
 fn spec(func: &str, sig: &[&str]) -> ReviewSpec {
-    let (args, domains): (Vec<ArgType>, Vec<Domain>) =
-        sig.iter().map(|s| ArgType::parse_domain(s).expect("signature parses")).unzip();
+    let (args, domains): (Vec<ArgType>, Vec<Domain>) = sig
+        .iter()
+        .map(|s| ArgType::parse_domain(s).expect("signature parses"))
+        .unzip();
     ReviewSpec {
         func: func.into(),
         args,
@@ -59,14 +61,38 @@ const TWIN_OK: &str = "def f(x):\n    if x < 1 or x > 9999:\n        raise Value
 
 #[test]
 fn parses_domains_and_keeps_plain_types_unconstrained() {
-    assert_eq!(ArgType::parse_domain("int"), Some((ArgType::Int, Domain::Any)));
-    assert_eq!(ArgType::parse_domain("int[1..9999]"), Some((ArgType::Int, Domain::IntRange(1, 9999))));
-    assert_eq!(ArgType::parse_domain("int[-5..5]"), Some((ArgType::Int, Domain::IntRange(-5, 5))));
-    assert_eq!(ArgType::parse_domain("str[ascii]"), Some((ArgType::Str, Domain::Ascii)));
-    assert_eq!(ArgType::parse_domain("str[1]"), Some((ArgType::Str, Domain::OneChar)));
-    assert_eq!(ArgType::parse_domain("list[int[1..12]]"), Some((ArgType::ListInt, Domain::IntRange(1, 12))));
-    assert_eq!(ArgType::parse_domain("list[str[1]]"), Some((ArgType::ListStr, Domain::OneChar)));
-    assert_eq!(ArgType::parse_domain("list[str[ascii]]"), Some((ArgType::ListStr, Domain::Ascii)));
+    assert_eq!(
+        ArgType::parse_domain("int"),
+        Some((ArgType::Int, Domain::Any))
+    );
+    assert_eq!(
+        ArgType::parse_domain("int[1..9999]"),
+        Some((ArgType::Int, Domain::IntRange(1, 9999)))
+    );
+    assert_eq!(
+        ArgType::parse_domain("int[-5..5]"),
+        Some((ArgType::Int, Domain::IntRange(-5, 5)))
+    );
+    assert_eq!(
+        ArgType::parse_domain("str[ascii]"),
+        Some((ArgType::Str, Domain::Ascii))
+    );
+    assert_eq!(
+        ArgType::parse_domain("str[1]"),
+        Some((ArgType::Str, Domain::OneChar))
+    );
+    assert_eq!(
+        ArgType::parse_domain("list[int[1..12]]"),
+        Some((ArgType::ListInt, Domain::IntRange(1, 12)))
+    );
+    assert_eq!(
+        ArgType::parse_domain("list[str[1]]"),
+        Some((ArgType::ListStr, Domain::OneChar))
+    );
+    assert_eq!(
+        ArgType::parse_domain("list[str[ascii]]"),
+        Some((ArgType::ListStr, Domain::Ascii))
+    );
     // Plain parse is unchanged.
     assert_eq!(ArgType::parse("list[int]"), Some(ArgType::ListInt));
 }
@@ -93,7 +119,10 @@ fn unconstrained_first_counterexample_is_out_of_domain() {
     match rec.verdict {
         ReviewVerdict::Counterexample { input, .. } => {
             let xs = ints_in(&input);
-            assert!(xs.iter().any(|&x| !(1..=9999).contains(&x)), "expected out-of-range first, got {input}");
+            assert!(
+                xs.iter().any(|&x| !(1..=9999).contains(&x)),
+                "expected out-of-range first, got {input}"
+            );
         }
         v => panic!("got {v:?}"),
     }
@@ -107,8 +136,14 @@ fn int_range_leads_with_the_in_domain_difference() {
     match rec.verdict {
         ReviewVerdict::Counterexample { input, .. } => {
             let xs = ints_in(&input);
-            assert!(!xs.is_empty() && xs.iter().all(|&x| (1..=9999).contains(&x)), "expected in-range, got {input}");
-            assert!(xs.iter().all(|&x| x % 7 == 3), "expected the real difference, got {input}");
+            assert!(
+                !xs.is_empty() && xs.iter().all(|&x| (1..=9999).contains(&x)),
+                "expected in-range, got {input}"
+            );
+            assert!(
+                xs.iter().all(|&x| x % 7 == 3),
+                "expected the real difference, got {input}"
+            );
         }
         v => panic!("got {v:?}"),
     }
@@ -119,7 +154,11 @@ fn int_range_twins_that_agree_in_domain_pass() {
     let c = tmp("ok_c.py", TWIN_OK);
     let r = tmp("ok_r.py", REFR);
     let rec = review(&c, &r, &spec("f", &["int[1..9999]"])).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        rec.verdict
+    );
 }
 
 #[test]
@@ -127,12 +166,26 @@ fn range_endpoints_are_judged() {
     // Corners are clipped to the range, not dropped: lo and hi are inputs.
     // The range is wide (random draws won't saturate it) and the endpoints are
     // built from strings so the int-literal scan cannot supply them.
-    let c = tmp("e_c.py", "def f(x):\n    return -1 if str(x) in ('3' + '7', '9000' + '00') else x\n");
+    let c = tmp(
+        "e_c.py",
+        "def f(x):\n    return -1 if str(x) in ('3' + '7', '9000' + '00') else x\n",
+    );
     let r = tmp("e_r.py", "def f(x):\n    return x\n");
     let both = review(&c, &r, &spec("f", &["int[37..900000]"])).expect("no safety stop");
-    assert!(matches!(both.verdict, ReviewVerdict::Counterexample { disagreeing: 2, .. }), "endpoints not both judged: {:?}", both.verdict);
+    assert!(
+        matches!(
+            both.verdict,
+            ReviewVerdict::Counterexample { disagreeing: 2, .. }
+        ),
+        "endpoints not both judged: {:?}",
+        both.verdict
+    );
     let none = review(&c, &r, &spec("f", &["int[38..899999]"])).expect("no safety stop");
-    assert!(matches!(none.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", none.verdict);
+    assert!(
+        matches!(none.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        none.verdict
+    );
 }
 
 // The pendulum helper shape: (year, month, day), each with its own domain.
@@ -150,7 +203,9 @@ fn multi_arg_unconstrained_leads_out_of_domain() {
         ReviewVerdict::Counterexample { input, .. } => {
             let xs = ints_in(&input);
             assert_eq!(xs.len(), 3, "input format: {input}");
-            let inside = (1..=9999).contains(&xs[0]) && (1..=12).contains(&xs[1]) && (1..=28).contains(&xs[2]);
+            let inside = (1..=9999).contains(&xs[0])
+                && (1..=12).contains(&xs[1])
+                && (1..=28).contains(&xs[2]);
             assert!(!inside, "expected out-of-domain first, got {input}");
         }
         v => panic!("got {v:?}"),
@@ -162,7 +217,11 @@ fn multi_arg_domains_pass_clean_twins() {
     let c = tmp("m1_c.py", YMD_TWIN);
     let r = tmp("m1_r.py", YMD_REFR);
     let rec = review(&c, &r, &spec("f", &YMD_SIG)).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        rec.verdict
+    );
 }
 
 #[test]
@@ -174,7 +233,12 @@ fn multi_arg_domains_lead_with_the_in_domain_difference() {
         ReviewVerdict::Counterexample { input, .. } => {
             let xs = ints_in(&input);
             assert_eq!(xs.len(), 3, "input format: {input}");
-            assert!((1..=9999).contains(&xs[0]) && (1..=12).contains(&xs[1]) && (1..=28).contains(&xs[2]), "got {input}");
+            assert!(
+                (1..=9999).contains(&xs[0])
+                    && (1..=12).contains(&xs[1])
+                    && (1..=28).contains(&xs[2]),
+                "got {input}"
+            );
             assert_eq!(xs[2] % 5, 2, "expected the real difference, got {input}");
         }
         v => panic!("got {v:?}"),
@@ -185,43 +249,90 @@ fn multi_arg_domains_lead_with_the_in_domain_difference() {
 fn harvested_literals_outside_the_domain_are_dropped() {
     // 50000 appears in the source, so harvest would feed it in; it is outside
     // int[1..9999] and must not be judged.
-    let c = tmp("h_c.py", "def f(x):\n    if x == 50000:\n        return -1\n    return x\n");
+    let c = tmp(
+        "h_c.py",
+        "def f(x):\n    if x == 50000:\n        return -1\n    return x\n",
+    );
     let r = tmp("h_r.py", "def f(x):\n    return x\n");
     let plain = review(&c, &r, &spec("f", &["int"])).expect("no safety stop");
-    assert!(matches!(plain.verdict, ReviewVerdict::Counterexample { .. }), "harvest baseline: {:?}", plain.verdict);
+    assert!(
+        matches!(plain.verdict, ReviewVerdict::Counterexample { .. }),
+        "harvest baseline: {:?}",
+        plain.verdict
+    );
     let dom = review(&c, &r, &spec("f", &["int[1..9999]"])).expect("no safety stop");
-    assert!(matches!(dom.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", dom.verdict);
+    assert!(
+        matches!(dom.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        dom.verdict
+    );
 }
 
 #[test]
 fn list_elements_respect_the_domain() {
-    let c = tmp("l_c.py", "def f(xs):\n    for x in xs:\n        if x < 1 or x > 12:\n            raise ValueError('month')\n    return sum(xs)\n");
+    let c = tmp(
+        "l_c.py",
+        "def f(xs):\n    for x in xs:\n        if x < 1 or x > 12:\n            raise ValueError('month')\n    return sum(xs)\n",
+    );
     let r = tmp("l_r.py", "def f(xs):\n    return sum(xs)\n");
     let plain = review(&c, &r, &spec("f", &["list[int]"])).expect("no safety stop");
-    assert!(matches!(plain.verdict, ReviewVerdict::Counterexample { .. }), "got {:?}", plain.verdict);
+    assert!(
+        matches!(plain.verdict, ReviewVerdict::Counterexample { .. }),
+        "got {:?}",
+        plain.verdict
+    );
     let dom = review(&c, &r, &spec("f", &["list[int[1..12]]"])).expect("no safety stop");
-    assert!(matches!(dom.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", dom.verdict);
+    assert!(
+        matches!(dom.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        dom.verdict
+    );
 }
 
 #[test]
 fn ascii_strings_stay_ascii() {
-    let c = tmp("a_c.py", "def f(s):\n    s.encode('ascii')\n    return s.upper()\n");
+    let c = tmp(
+        "a_c.py",
+        "def f(s):\n    s.encode('ascii')\n    return s.upper()\n",
+    );
     let r = tmp("a_r.py", "def f(s):\n    return s.upper()\n");
     let plain = review(&c, &r, &spec("f", &["str"])).expect("no safety stop");
-    assert!(matches!(plain.verdict, ReviewVerdict::Counterexample { .. }), "got {:?}", plain.verdict);
+    assert!(
+        matches!(plain.verdict, ReviewVerdict::Counterexample { .. }),
+        "got {:?}",
+        plain.verdict
+    );
     let dom = review(&c, &r, &spec("f", &["str[ascii]"])).expect("no safety stop");
-    assert!(matches!(dom.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", dom.verdict);
+    assert!(
+        matches!(dom.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        dom.verdict
+    );
 }
 
 #[test]
 fn one_char_strings_in_lists() {
     // The charset_normalizer alphabet_languages shape: a list of characters.
-    let c = tmp("o_c.py", "def f(cs):\n    return sorted(ord(c) for c in cs)\n");
-    let r = tmp("o_r.py", "def f(cs):\n    return sorted(ord(c[0]) for c in cs if c)\n");
+    let c = tmp(
+        "o_c.py",
+        "def f(cs):\n    return sorted(ord(c) for c in cs)\n",
+    );
+    let r = tmp(
+        "o_r.py",
+        "def f(cs):\n    return sorted(ord(c[0]) for c in cs if c)\n",
+    );
     let plain = review(&c, &r, &spec("f", &["list[str]"])).expect("no safety stop");
-    assert!(matches!(plain.verdict, ReviewVerdict::Counterexample { .. }), "got {:?}", plain.verdict);
+    assert!(
+        matches!(plain.verdict, ReviewVerdict::Counterexample { .. }),
+        "got {:?}",
+        plain.verdict
+    );
     let dom = review(&c, &r, &spec("f", &["list[str[1]]"])).expect("no safety stop");
-    assert!(matches!(dom.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", dom.verdict);
+    assert!(
+        matches!(dom.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        dom.verdict
+    );
 }
 
 // --- receipt ---------------------------------------------------------------
@@ -261,18 +372,29 @@ fn wide_ranges_keep_the_small_magnitude_spread() {
     // as unconstrained `int` does; a draw that only hugs the endpoints or is
     // uniform over 2^31 would pass this twin as equivalent. No int literals,
     // so the literal scan cannot supply the value.
-    let c = tmp("w_c.py", "def f(x):\n    return x + (len('x') if len(str(x)) == len('abc') else 0)\n");
+    let c = tmp(
+        "w_c.py",
+        "def f(x):\n    return x + (len('x') if len(str(x)) == len('abc') else 0)\n",
+    );
     let r = tmp("w_r.py", "def f(x):\n    return x\n");
     let rec = review(&c, &r, &spec("f", &["int[0..2147483647]"])).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Counterexample { .. }), "got {:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Counterexample { .. }),
+        "got {:?}",
+        rec.verdict
+    );
     let neg = review(&c, &r, &spec("f", &["int[-2147483648..-1]"])).expect("no safety stop");
     // '-12' has three characters: small negatives must be reached as well.
-    assert!(matches!(neg.verdict, ReviewVerdict::Counterexample { .. }), "got {:?}", neg.verdict);
+    assert!(
+        matches!(neg.verdict, ReviewVerdict::Counterexample { .. }),
+        "got {:?}",
+        neg.verdict
+    );
 }
 
 #[test]
 fn harvested_slots_outside_the_domain_are_skipped_and_counted() {
-    use equiv_review::{review_with_inputs, PyVal, Slots};
+    use equiv_review::{PyVal, Slots, review_with_inputs};
     let c = tmp(
         "hs_c.py",
         "def f(a, b):\n    return a + b + (len('xy') if str(a) in ('50000', '5000000') or str(b) == '70000' else 0)\n",
@@ -280,20 +402,34 @@ fn harvested_slots_outside_the_domain_are_skipped_and_counted() {
     let r = tmp("hs_r.py", "def f(a, b):\n    return a + b\n");
     let int = |x: i64| Some(PyVal::Int(x));
     let slots: Vec<Slots> = vec![
-        vec![int(50000), int(2)],   // complete call, inside the envelope
-        vec![None, int(70000)],     // one argument only
+        vec![int(50000), int(2)],     // complete call, inside the envelope
+        vec![None, int(70000)],       // one argument only
         vec![int(5_000_000), int(3)], // complete call, outside the envelope (tail)
     ];
     let plain = spec("f", &["int", "int"]);
     let base = review_with_inputs(&c, &r, &plain, &slots, 60).expect("no safety stop");
-    assert!(matches!(base.verdict, ReviewVerdict::Counterexample { .. }), "harvest baseline: {:?}", base.verdict);
+    assert!(
+        matches!(base.verdict, ReviewVerdict::Counterexample { .. }),
+        "harvest baseline: {:?}",
+        base.verdict
+    );
 
     let dom = spec("f", &["int[1..9999]", "int[1..9999]"]);
     let none = review_with_inputs(&c, &r, &dom, &[], 60).expect("no safety stop");
     let rec = review_with_inputs(&c, &r, &dom, &slots, 60).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        rec.verdict
+    );
     // Two complete calls and three single values fall outside.
-    assert_eq!(rec.inputs.out_of_domain - none.inputs.out_of_domain, 5, "{:?} vs {:?}", rec.inputs, none.inputs);
+    assert_eq!(
+        rec.inputs.out_of_domain - none.inputs.out_of_domain,
+        5,
+        "{:?} vs {:?}",
+        rec.inputs,
+        none.inputs
+    );
     // In-domain harvested values are still used.
     assert!(rec.inputs.harvested > 0, "{:?}", rec.inputs);
 }

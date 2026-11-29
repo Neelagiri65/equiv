@@ -18,9 +18,9 @@
 //! function's type hints; types the agent supplies are passed with
 //! `--types-hinted`, so the receipt says so.
 
-use crate::pr::{git_in, PrivateDir};
-use equiv_review::{detect_changed_functions, ArgType, DetectedStatus};
-use serde_json::{json, Map, Value};
+use crate::pr::{PrivateDir, git_in};
+use equiv_review::{ArgType, DetectedStatus, detect_changed_functions};
+use serde_json::{Map, Value, json};
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -95,7 +95,9 @@ const PLAIN_TYPES: [(&str, ArgType); 9] = [
 
 pub fn run(args: &[String]) -> Result<u8, String> {
     if let Some(extra) = args.first() {
-        return Err(format!("mcp: unexpected argument `{extra}`; the server takes none (see docs/agents.md)"));
+        return Err(format!(
+            "mcp: unexpected argument `{extra}`; the server takes none (see docs/agents.md)"
+        ));
     }
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
@@ -111,7 +113,12 @@ pub fn run(args: &[String]) -> Result<u8, String> {
         // serde_json escapes every control character, so one message is one line.
         let text = reply.to_string();
         let mut out = std::io::stdout().lock();
-        if out.write_all(text.as_bytes()).and_then(|_| out.write_all(b"\n")).and_then(|_| out.flush()).is_err() {
+        if out
+            .write_all(text.as_bytes())
+            .and_then(|_| out.write_all(b"\n"))
+            .and_then(|_| out.flush())
+            .is_err()
+        {
             // The client closed its end: nobody is left to answer.
             return Ok(0);
         }
@@ -122,18 +129,35 @@ pub fn run(args: &[String]) -> Result<u8, String> {
 /// blank line, none of which is ever answered.
 fn handle(raw: &[u8]) -> Option<Value> {
     let Ok(text) = std::str::from_utf8(raw) else {
-        return Some(error(Value::Null, PARSE_ERROR, "Parse error: the line is not UTF-8", None));
+        return Some(error(
+            Value::Null,
+            PARSE_ERROR,
+            "Parse error: the line is not UTF-8",
+            None,
+        ));
     };
     if text.trim().is_empty() {
         return None;
     }
     let msg: Value = match serde_json::from_str(text) {
         Ok(v) => v,
-        Err(e) => return Some(error(Value::Null, PARSE_ERROR, &format!("Parse error: {e}"), None)),
+        Err(e) => {
+            return Some(error(
+                Value::Null,
+                PARSE_ERROR,
+                &format!("Parse error: {e}"),
+                None,
+            ));
+        }
     };
     let Value::Object(msg) = msg else {
         // MCP has no batches; anything but one object is not a message.
-        return Some(error(Value::Null, INVALID_REQUEST, "Invalid Request: expected one JSON-RPC message object", None));
+        return Some(error(
+            Value::Null,
+            INVALID_REQUEST,
+            "Invalid Request: expected one JSON-RPC message object",
+            None,
+        ));
     };
     let id = msg.get("id").cloned();
     let Some(method) = msg.get("method") else {
@@ -141,19 +165,41 @@ fn handle(raw: &[u8]) -> Option<Value> {
         if msg.contains_key("result") || msg.contains_key("error") {
             return None;
         }
-        let id = id.filter(|i| i.is_string() || i.is_i64() || i.is_u64()).unwrap_or(Value::Null);
-        return Some(error(id, INVALID_REQUEST, "Invalid Request: no method", None));
+        let id = id
+            .filter(|i| i.is_string() || i.is_i64() || i.is_u64())
+            .unwrap_or(Value::Null);
+        return Some(error(
+            id,
+            INVALID_REQUEST,
+            "Invalid Request: no method",
+            None,
+        ));
     };
     // A notification (no id) never gets a reply, whatever it says.
     let id = id?;
     if !(id.is_string() || id.is_i64() || id.is_u64()) {
-        return Some(error(Value::Null, INVALID_REQUEST, "Invalid Request: the id must be a string or an integer", None));
+        return Some(error(
+            Value::Null,
+            INVALID_REQUEST,
+            "Invalid Request: the id must be a string or an integer",
+            None,
+        ));
     }
     if msg.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
-        return Some(error(id, INVALID_REQUEST, "Invalid Request: jsonrpc must be \"2.0\"", None));
+        return Some(error(
+            id,
+            INVALID_REQUEST,
+            "Invalid Request: jsonrpc must be \"2.0\"",
+            None,
+        ));
     }
     let Some(method) = method.as_str() else {
-        return Some(error(id, INVALID_REQUEST, "Invalid Request: the method must be a string", None));
+        return Some(error(
+            id,
+            INVALID_REQUEST,
+            "Invalid Request: the method must be a string",
+            None,
+        ));
     };
     Some(dispatch(method, msg.get("params"), id))
 }
@@ -161,11 +207,17 @@ fn handle(raw: &[u8]) -> Option<Value> {
 fn dispatch(method: &str, params: Option<&Value>, id: Value) -> Value {
     // The era is per request: a version in `_meta` means the 2026-07-28 rules,
     // and is checked before anything else.
-    let modern = match params.and_then(|p| p.get("_meta")).and_then(|m| m.get(VERSION_KEY)) {
+    let modern = match params
+        .and_then(|p| p.get("_meta"))
+        .and_then(|m| m.get(VERSION_KEY))
+    {
         None => false,
         Some(Value::String(v)) if v == MODERN => true,
         Some(other) => {
-            let requested = other.as_str().map(str::to_string).unwrap_or_else(|| other.to_string());
+            let requested = other
+                .as_str()
+                .map(str::to_string)
+                .unwrap_or_else(|| other.to_string());
             return error(
                 id,
                 UNSUPPORTED_VERSION,
@@ -183,7 +235,9 @@ fn dispatch(method: &str, params: Option<&Value>, id: Value) -> Value {
         _ => Err((METHOD_NOT_FOUND, format!("Method not found: {method}"))),
     };
     match outcome {
-        Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": if modern { complete(result) } else { result }}),
+        Ok(result) => {
+            json!({"jsonrpc": "2.0", "id": id, "result": if modern { complete(result) } else { result }})
+        }
         Err((code, message)) => error(id, code, &message, None),
     }
 }
@@ -213,8 +267,12 @@ fn server_info() -> Value {
 }
 
 fn initialize(params: Option<&Value>) -> Value {
-    let asked = params.and_then(|p| p.get("protocolVersion")).and_then(Value::as_str);
-    let version = asked.filter(|v| LEGACY_VERSIONS.contains(v)).unwrap_or(LATEST_LEGACY);
+    let asked = params
+        .and_then(|p| p.get("protocolVersion"))
+        .and_then(Value::as_str);
+    let version = asked
+        .filter(|v| LEGACY_VERSIONS.contains(v))
+        .unwrap_or(LATEST_LEGACY);
     json!({
         "protocolVersion": version,
         "capabilities": {"tools": {"listChanged": false}},
@@ -299,16 +357,24 @@ fn tools() -> Value {
 
 fn tools_call(params: Option<&Value>) -> Result<Value, (i64, String)> {
     let Some(p) = params.and_then(Value::as_object) else {
-        return Err((INVALID_PARAMS, "Invalid params: tools/call needs params with the tool's `name`".into()));
+        return Err((
+            INVALID_PARAMS,
+            "Invalid params: tools/call needs params with the tool's `name`".into(),
+        ));
     };
     let Some(name) = p.get("name").and_then(Value::as_str) else {
-        return Err((INVALID_PARAMS, "Invalid params: tools/call needs the tool's `name` as a string".into()));
+        return Err((
+            INVALID_PARAMS,
+            "Invalid params: tools/call needs the tool's `name` as a string".into(),
+        ));
     };
     let empty = Map::new();
     let args = match p.get("arguments") {
         None | Some(Value::Null) => Ok(&empty),
         Some(Value::Object(a)) => Ok(a),
-        Some(_) => Err(format!("`arguments` must be an object of the tool's named inputs. {NOTHING_RUN}")),
+        Some(_) => Err(format!(
+            "`arguments` must be an object of the tool's named inputs. {NOTHING_RUN}"
+        )),
     };
     let prepared = match (name, args) {
         ("review" | "check", Err(msg)) => Err(msg),
@@ -342,14 +408,35 @@ struct Run {
 fn execute(run: Run) -> (String, bool) {
     let exe = match std::env::current_exe() {
         Ok(e) => e,
-        Err(e) => return (format!("cannot find the equiv binary to run: {e}. {NOTHING_RUN}"), true),
+        Err(e) => {
+            return (
+                format!("cannot find the equiv binary to run: {e}. {NOTHING_RUN}"),
+                true,
+            );
+        }
     };
-    let out = match Command::new(exe).args(&run.argv).current_dir(&run.cwd).stdin(Stdio::null()).output() {
+    let out = match Command::new(exe)
+        .args(&run.argv)
+        .current_dir(&run.cwd)
+        .stdin(Stdio::null())
+        .output()
+    {
         Ok(o) => o,
-        Err(e) => return (format!("cannot start equiv in {}: {e}. {NOTHING_RUN}", run.cwd.display()), true),
+        Err(e) => {
+            return (
+                format!(
+                    "cannot start equiv in {}: {e}. {NOTHING_RUN}",
+                    run.cwd.display()
+                ),
+                true,
+            );
+        }
     };
     let mut lines: Vec<String> = Vec::new();
-    for block in [String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)] {
+    for block in [
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr),
+    ] {
         let block = block.trim_end();
         if !block.is_empty() {
             lines.push(block.to_string());
@@ -357,8 +444,14 @@ fn execute(run: Run) -> (String, bool) {
     }
     lines.extend(run.notes);
     let (line, is_error) = match out.status.code() {
-        Some(c) => (format!("exit code {c}: {}", (run.meaning)(c)), !(0..=2).contains(&c)),
-        None => ("equiv was stopped before it finished (no exit code): nothing was decided".to_string(), true),
+        Some(c) => (
+            format!("exit code {c}: {}", (run.meaning)(c)),
+            !(0..=2).contains(&c),
+        ),
+        None => (
+            "equiv was stopped before it finished (no exit code): nothing was decided".to_string(),
+            true,
+        ),
     };
     lines.push(line);
     lines.extend(run.tail.iter().map(|s| s.to_string()));
@@ -387,8 +480,11 @@ fn check_meaning(code: i32) -> &'static str {
 
 /// Refuse any input the tool does not have, naming each one and why.
 fn refuse_unknown(tool: &str, args: &Map<String, Value>, accepted: &[&str]) -> Result<(), String> {
-    let unknown: Vec<String> =
-        args.keys().filter(|k| !accepted.contains(&k.as_str())).map(|k| format!("`{k}`")).collect();
+    let unknown: Vec<String> = args
+        .keys()
+        .filter(|k| !accepted.contains(&k.as_str()))
+        .map(|k| format!("`{k}`"))
+        .collect();
     if unknown.is_empty() {
         return Ok(());
     }
@@ -398,16 +494,26 @@ fn refuse_unknown(tool: &str, args: &Map<String, Value>, accepted: &[&str]) -> R
          narrow it. Accepted inputs: {}. {NOTHING_RUN}",
         unknown.join(", "),
         if unknown.len() == 1 { "is" } else { "are" },
-        if unknown.len() == 1 { "an input" } else { "inputs" },
+        if unknown.len() == 1 {
+            "an input"
+        } else {
+            "inputs"
+        },
         accepted.join(", ")
     ))
 }
 
-fn string_arg(args: &Map<String, Value>, key: &str, required: bool) -> Result<Option<String>, String> {
+fn string_arg(
+    args: &Map<String, Value>,
+    key: &str,
+    required: bool,
+) -> Result<Option<String>, String> {
     match args.get(key) {
         None | Some(Value::Null) if required => Err(format!("`{key}` is required. {NOTHING_RUN}")),
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(s)) if required && s.trim().is_empty() => Err(format!("`{key}` is empty. {NOTHING_RUN}")),
+        Some(Value::String(s)) if required && s.trim().is_empty() => {
+            Err(format!("`{key}` is empty. {NOTHING_RUN}"))
+        }
         Some(Value::String(s)) => Ok(Some(s.clone())),
         Some(_) => Err(format!("`{key}` must be a string. {NOTHING_RUN}")),
     }
@@ -417,16 +523,20 @@ fn string_arg(args: &Map<String, Value>, key: &str, required: bool) -> Result<Op
 /// client sets it, else the server's working directory. Always absolute, so
 /// no path can be read by the CLI as a flag.
 fn project_dir() -> Result<PathBuf, String> {
-    let cwd = std::env::current_dir().map_err(|e| format!("cannot read the working directory: {e}. {NOTHING_RUN}"))?;
-    Ok(match std::env::var_os("CLAUDE_PROJECT_DIR").filter(|v| !v.is_empty()) {
-        Some(d) => cwd.join(d),
-        None => cwd,
-    })
+    let cwd = std::env::current_dir()
+        .map_err(|e| format!("cannot read the working directory: {e}. {NOTHING_RUN}"))?;
+    Ok(
+        match std::env::var_os("CLAUDE_PROJECT_DIR").filter(|v| !v.is_empty()) {
+            Some(d) => cwd.join(d),
+            None => cwd,
+        },
+    )
 }
 
 fn is_identifier(s: &str) -> bool {
     let mut chars = s.chars();
-    matches!(chars.next(), Some(c) if c == '_' || c.is_alphabetic()) && chars.all(|c| c == '_' || c.is_alphanumeric())
+    matches!(chars.next(), Some(c) if c == '_' || c.is_alphabetic())
+        && chars.all(|c| c == '_' || c.is_alphanumeric())
 }
 
 fn arg_name(t: ArgType) -> &'static str {
@@ -443,7 +553,11 @@ fn arg_name(t: ArgType) -> &'static str {
 
 /// The types as the CLI reads them: plain names, comma separated.
 fn signature_text(types: &[ArgType]) -> String {
-    types.iter().map(|t| arg_name(*t)).collect::<Vec<_>>().join(",")
+    types
+        .iter()
+        .map(|t| arg_name(*t))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// A signature of plain types only. Commas inside brackets belong to the
@@ -472,7 +586,8 @@ fn plain_signature(sig: &str) -> Result<Vec<ArgType>, String> {
         let compact: String = tok.chars().filter(|c| !c.is_whitespace()).collect();
         if let Some((_, t)) = PLAIN_TYPES.iter().find(|(name, _)| *name == compact) {
             out.push(*t);
-        } else if matches!(ArgType::parse_domain(tok), Some((_, d)) if d != equiv_review::Domain::Any) {
+        } else if matches!(ArgType::parse_domain(tok), Some((_, d)) if d != equiv_review::Domain::Any)
+        {
             return Err(format!(
                 "`{tok}` is an input domain. Domains narrow the inputs a check covers, and a tool call may add to \
                  what equiv checks but never narrow it, so they are not accepted here (a person can still give one \
@@ -496,7 +611,10 @@ fn committed(cand: &Path, base: &str) -> Result<(Vec<u8>, String, String), Strin
         return Err(format!("`{base}` is not a git revision. {NOTHING_RUN}"));
     }
     let (Some(dir), Some(name)) = (cand.parent(), cand.file_name().and_then(|n| n.to_str())) else {
-        return Err(format!("`{}` is not a file path. {NOTHING_RUN}", cand.display()));
+        return Err(format!(
+            "`{}` is not a file path. {NOTHING_RUN}",
+            cand.display()
+        ));
     };
     let prefix = git_in(dir, &["rev-parse", "--show-prefix"])?;
     if !prefix.status.success() {
@@ -506,8 +624,19 @@ fn committed(cand: &Path, base: &str) -> Result<(Vec<u8>, String, String), Strin
             cand.display()
         ));
     }
-    let rel = format!("{}{name}", String::from_utf8_lossy(&prefix.stdout).trim_end_matches(['\n', '\r']));
-    let rev = git_in(dir, &["rev-parse", "--verify", "--quiet", &format!("{base}^{{commit}}")])?;
+    let rel = format!(
+        "{}{name}",
+        String::from_utf8_lossy(&prefix.stdout).trim_end_matches(['\n', '\r'])
+    );
+    let rev = git_in(
+        dir,
+        &[
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            &format!("{base}^{{commit}}"),
+        ],
+    )?;
     let sha = String::from_utf8_lossy(&rev.stdout).trim().to_string();
     if !rev.status.success() || sha.len() < 12 {
         return Err(format!(
@@ -529,7 +658,9 @@ fn committed(cand: &Path, base: &str) -> Result<(Vec<u8>, String, String), Strin
 /// Is `function` a module-level function of the candidate? Read by the same
 /// detector, against an empty module (every function is then "new").
 fn in_candidate(function: &str, cand_src: &str) -> bool {
-    detect_changed_functions("", cand_src).map(|d| d.iter().any(|x| x.name == function)).unwrap_or(false)
+    detect_changed_functions("", cand_src)
+        .map(|d| d.iter().any(|x| x.name == function))
+        .unwrap_or(false)
 }
 
 /// Why a function the change detector does not list cannot be typed.
@@ -549,7 +680,11 @@ fn unlisted(function: &str, cand_src: &str) -> String {
 }
 
 fn prepare_review(args: &Map<String, Value>) -> Result<Run, String> {
-    refuse_unknown("review", args, &["candidate", "function", "reference", "base", "signature"])?;
+    refuse_unknown(
+        "review",
+        args,
+        &["candidate", "function", "reference", "base", "signature"],
+    )?;
     let candidate = string_arg(args, "candidate", true)?.unwrap_or_default();
     let function = string_arg(args, "function", true)?.unwrap_or_default();
     let reference = string_arg(args, "reference", false)?;
@@ -564,8 +699,12 @@ fn prepare_review(args: &Map<String, Value>) -> Result<Run, String> {
     let supplied = signature.as_deref().map(plain_signature).transpose()?;
     let project = project_dir()?;
     let cand_path = project.join(&candidate);
-    let cand_src = std::fs::read_to_string(&cand_path)
-        .map_err(|e| format!("cannot read the candidate `{}`: {e}. {NOTHING_RUN}", cand_path.display()))?;
+    let cand_src = std::fs::read_to_string(&cand_path).map_err(|e| {
+        format!(
+            "cannot read the candidate `{}`: {e}. {NOTHING_RUN}",
+            cand_path.display()
+        )
+    })?;
 
     let mut notes = Vec::new();
     let (ref_path, ref_src, tmp) = match &reference {
@@ -573,11 +712,17 @@ fn prepare_review(args: &Map<String, Value>) -> Result<Run, String> {
             // A client may fill in the schema's default for `base`: never an
             // error, but never silently dropped either.
             if base.is_some() {
-                notes.push("note: `base` was not used: the original was read from `reference`".to_string());
+                notes.push(
+                    "note: `base` was not used: the original was read from `reference`".to_string(),
+                );
             }
             let p = project.join(r);
-            let src = std::fs::read_to_string(&p)
-                .map_err(|e| format!("cannot read the reference `{}`: {e}. {NOTHING_RUN}", p.display()))?;
+            let src = std::fs::read_to_string(&p).map_err(|e| {
+                format!(
+                    "cannot read the reference `{}`: {e}. {NOTHING_RUN}",
+                    p.display()
+                )
+            })?;
             (p, src, None)
         }
         None => {
@@ -585,7 +730,10 @@ fn prepare_review(args: &Map<String, Value>) -> Result<Run, String> {
             let (bytes, rel, sha) = committed(&cand_path, base)?;
             let dir = PrivateDir::create()?;
             let p = dir.write(&function, &rel, &bytes)?;
-            notes.push(format!("reference: {rel} as committed at {base} (commit {})", &sha[..12]));
+            notes.push(format!(
+                "reference: {rel} as committed at {base} (commit {})",
+                &sha[..12]
+            ));
             (p, String::from_utf8_lossy(&bytes).into_owned(), Some(dir))
         }
     };
@@ -593,9 +741,14 @@ fn prepare_review(args: &Map<String, Value>) -> Result<Run, String> {
     // The types: the function's own hints when the change detector can read
     // them (the same reading `review-pr --auto` uses); otherwise the caller's,
     // and the receipt says so.
-    let detected = detect_changed_functions(&ref_src, &cand_src)
-        .map_err(|e| format!("equiv could not read the functions of the two versions: {e}. {NOTHING_RUN}"))?;
-    let (types, hinted) = match detected.iter().find(|d| d.name == function).map(|d| &d.status) {
+    let detected = detect_changed_functions(&ref_src, &cand_src).map_err(|e| {
+        format!("equiv could not read the functions of the two versions: {e}. {NOTHING_RUN}")
+    })?;
+    let (types, hinted) = match detected
+        .iter()
+        .find(|d| d.name == function)
+        .map(|d| &d.status)
+    {
         Some(DetectedStatus::Checkable { args: hints }) => {
             if let Some(given) = &supplied {
                 if given != hints {
@@ -622,7 +775,7 @@ fn prepare_review(args: &Map<String, Value>) -> Result<Run, String> {
                     "equiv cannot take the argument types of `{function}` from its type hints: {reason}. Pass \
                      `signature` with its argument types (int, str, float, bool, list[int], list[str], dict, \
                      comma separated); the receipt is then marked -hinted. {NOTHING_RUN}"
-                ))
+                ));
             }
         },
         None => match supplied {
@@ -644,8 +797,13 @@ fn prepare_review(args: &Map<String, Value>) -> Result<Run, String> {
         },
     };
 
-    let mut argv: Vec<OsString> =
-        vec!["review".into(), cand_path.into(), ref_path.into(), function.into(), signature_text(&types).into()];
+    let mut argv: Vec<OsString> = vec![
+        "review".into(),
+        cand_path.into(),
+        ref_path.into(),
+        function.into(),
+        signature_text(&types).into(),
+    ];
     if hinted {
         argv.push("--types-hinted".into());
     }
@@ -654,7 +812,14 @@ fn prepare_review(args: &Map<String, Value>) -> Result<Run, String> {
         cwd: project,
         notes,
         meaning: review_meaning,
-        tail: [if hinted { TYPES_SUPPLIED } else { TYPES_FROM_HINTS }, SCOPE],
+        tail: [
+            if hinted {
+                TYPES_SUPPLIED
+            } else {
+                TYPES_FROM_HINTS
+            },
+            SCOPE,
+        ],
         _tmp: tmp,
     })
 }
@@ -665,12 +830,23 @@ fn prepare_check(args: &Map<String, Value>) -> Result<Run, String> {
     let contract = string_arg(args, "contract", true)?.unwrap_or_default();
     let reference = string_arg(args, "reference", false)?;
     let project = project_dir()?;
-    let mut argv: Vec<OsString> = vec!["check".into(), project.join(artifact).into(), project.join(contract).into()];
+    let mut argv: Vec<OsString> = vec![
+        "check".into(),
+        project.join(artifact).into(),
+        project.join(contract).into(),
+    ];
     if let Some(r) = reference {
         argv.push("--reference".into());
         argv.push(project.join(r).into());
     }
-    Ok(Run { argv, cwd: project, notes: Vec::new(), meaning: check_meaning, tail: [CONTRACT_NOTE, CHECK_SCOPE], _tmp: None })
+    Ok(Run {
+        argv,
+        cwd: project,
+        notes: Vec::new(),
+        meaning: check_meaning,
+        tail: [CONTRACT_NOTE, CHECK_SCOPE],
+        _tmp: None,
+    })
 }
 
 #[cfg(test)]
@@ -679,10 +855,23 @@ mod tests {
 
     #[test]
     fn signatures_split_outside_brackets_and_refuse_domains() {
-        assert_eq!(plain_signature("int, dict[str, int],list").unwrap(), [ArgType::Int, ArgType::Dict, ArgType::ListInt]);
-        assert_eq!(signature_text(&plain_signature("list,dict[str,int]").unwrap()), "list[int],dict");
+        assert_eq!(
+            plain_signature("int, dict[str, int],list").unwrap(),
+            [ArgType::Int, ArgType::Dict, ArgType::ListInt]
+        );
+        assert_eq!(
+            signature_text(&plain_signature("list,dict[str,int]").unwrap()),
+            "list[int],dict"
+        );
         assert_eq!(plain_signature("").unwrap(), []);
-        for d in ["int[0..5]", "str[ascii]", "str[1]", "list[int[1..12]]", "str[in mod.NAMES]", "list[str[in X]]"] {
+        for d in [
+            "int[0..5]",
+            "str[ascii]",
+            "str[1]",
+            "list[int[1..12]]",
+            "str[in mod.NAMES]",
+            "list[str[in X]]",
+        ] {
             assert!(plain_signature(d).unwrap_err().contains("narrow"), "{d}");
         }
         for bad in ["integer", "List[str]", "set", "int,", "dict[str,int"] {
@@ -692,8 +881,14 @@ mod tests {
 
     #[test]
     fn a_notification_or_a_response_is_never_answered() {
-        assert_eq!(handle(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#), None);
-        assert_eq!(handle(br#"{"jsonrpc":"2.0","method":"no/such","params":{}}"#), None);
+        assert_eq!(
+            handle(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#),
+            None
+        );
+        assert_eq!(
+            handle(br#"{"jsonrpc":"2.0","method":"no/such","params":{}}"#),
+            None
+        );
         assert_eq!(handle(br#"{"jsonrpc":"2.0","id":1,"result":{}}"#), None);
         assert_eq!(handle(b"  \r\n"), None);
         let r = handle(br#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#).unwrap();

@@ -3,10 +3,10 @@
 //! constraint), contract evaluation per case, frame checking. Produces
 //! `tested-N` / `counterexample` verdicts, never `proved` (AC-3).
 
-use crate::eval::{eval_bool, Env};
+use crate::eval::{Env, eval_bool};
+use equiv_core::UnknownReason;
 use equiv_core::ast::*;
 use equiv_core::verdict::Verdict;
-use equiv_core::UnknownReason;
 
 /// xorshift64*: deterministic, dependency-free. The seed is recorded in the
 /// receipt; test vectors are reproducible everywhere (AC-1: no host
@@ -252,11 +252,17 @@ pub fn replay_scalar(wasm: &[u8], contract: &Contract, args: &[u64]) -> Option<R
     };
     if !eval_bool(&contract.pre, &pre_env).ok()? {
         // model does not even satisfy the pre
-        return Some(Replay { violates: false, trapped: false });
+        return Some(Replay {
+            violates: false,
+            trapped: false,
+        });
     }
     let exec = run_case(wasm, target, args, &mem).ok()?;
     if exec.trapped {
-        return Some(Replay { violates: true, trapped: true });
+        return Some(Replay {
+            violates: true,
+            trapped: true,
+        });
     }
     let env = Env {
         args,
@@ -282,7 +288,11 @@ pub fn difftest(wasm: &[u8], contract: &Contract, cfg: &DiffConfig) -> Verdict {
 /// `difftest`, plus a sentence saying why when the verdict is `Unknown`, or
 /// how many drawn inputs the precondition excluded when it is tested-N.
 /// The sentence is not part of the receipt.
-pub fn difftest_explained(wasm: &[u8], contract: &Contract, cfg: &DiffConfig) -> (Verdict, Option<String>) {
+pub fn difftest_explained(
+    wasm: &[u8],
+    contract: &Contract,
+    cfg: &DiffConfig,
+) -> (Verdict, Option<String>) {
     difftest_with_reference(wasm, contract, cfg, None)
 }
 
@@ -330,17 +340,29 @@ pub fn difftest_with_reference(
             }
         }
         Err(_) => {
-            return unknown(UnknownReason::IllFormedExpr, "the artifact is not a readable WASM module".into())
+            return unknown(
+                UnknownReason::IllFormedExpr,
+                "the artifact is not a readable WASM module".into(),
+            );
         }
     }
 
     // A zero state would make xorshift return 0 forever.
-    let mut rng = Rng(if cfg.seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { cfg.seed });
+    let mut rng = Rng(if cfg.seed == 0 {
+        0x9E37_79B9_7F4A_7C15
+    } else {
+        cfg.seed
+    });
 
     // Determine memory size from a probe instantiation.
     let probe = match run_case(wasm, target, &vec![0; target.params.len()], &[]) {
         Ok(e) => e,
-        Err(e) => return unknown(UnknownReason::IllFormedExpr, format!("the artifact could not be run: {e}")),
+        Err(e) => {
+            return unknown(
+                UnknownReason::IllFormedExpr,
+                format!("the artifact could not be run: {e}"),
+            );
+        }
     };
     let mem_len = probe.new_mem.len();
     if let Some(r) = reference {
@@ -352,7 +374,7 @@ pub fn difftest_with_reference(
                 return unknown(
                     UnknownReason::IllFormedExpr,
                     format!("the reference could not be run: {e}; nothing was compared"),
-                )
+                );
             }
         };
         if ref_probe.new_mem.len() != mem_len {
@@ -413,7 +435,12 @@ pub fn difftest_with_reference(
 
         let exec = match run_case(wasm, target, &args, &mem_image) {
             Ok(e) => e,
-            Err(e) => return unknown(UnknownReason::IllFormedExpr, format!("the artifact could not be run: {e}")),
+            Err(e) => {
+                return unknown(
+                    UnknownReason::IllFormedExpr,
+                    format!("the artifact could not be run: {e}"),
+                );
+            }
         };
 
         // Trap under a satisfied pre is a violation (spec §3: no-trap is the
@@ -438,7 +465,7 @@ pub fn difftest_with_reference(
                 return unknown(
                     UnknownReason::IllFormedExpr,
                     format!("the postcondition could not be evaluated on input {args:?}: {e:?}"),
-                )
+                );
             }
         }
         match frame_ok(&contract.frame, &env) {
@@ -448,7 +475,7 @@ pub fn difftest_with_reference(
                 return unknown(
                     UnknownReason::IllFormedExpr,
                     format!("the frame clause could not be evaluated on input {args:?}: {e:?}"),
-                )
+                );
             }
         }
         if let Some(r) = reference {
@@ -458,7 +485,7 @@ pub fn difftest_with_reference(
                     return unknown(
                         UnknownReason::IllFormedExpr,
                         format!("the reference could not be run on input {args:?}: {e}"),
-                    )
+                    );
                 }
             };
             // A reference that traps where the precondition holds does not
@@ -474,9 +501,13 @@ pub fn difftest_with_reference(
                 );
             }
             if rexec.result != exec.result {
-                let show = |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "nothing".into());
+                let show =
+                    |v: Option<u64>| v.map(|n| n.to_string()).unwrap_or_else(|| "nothing".into());
                 return (
-                    Verdict::Counterexample { args: args.clone(), trap: false },
+                    Verdict::Counterexample {
+                        args: args.clone(),
+                        trap: false,
+                    },
                     Some(format!(
                         "on input {args:?} the target returned {} and the reference returned {}",
                         show(exec.result),
@@ -493,7 +524,7 @@ pub fn difftest_with_reference(
                     return unknown(
                         UnknownReason::IllFormedExpr,
                         format!("the frame clause could not be evaluated on input {args:?}: {e:?}"),
-                    )
+                    );
                 }
             };
             let differs = allowed
@@ -502,7 +533,10 @@ pub fn difftest_with_reference(
                 .position(|(i, a)| *a && exec.new_mem.get(i) != rexec.new_mem.get(i));
             if let Some(at) = differs {
                 return (
-                    Verdict::Counterexample { args: args.clone(), trap: false },
+                    Verdict::Counterexample {
+                        args: args.clone(),
+                        trap: false,
+                    },
                     Some(format!(
                         "on input {args:?} the target and the reference left different bytes inside the frame \
                          (first at address {at}: target {}, reference {})",

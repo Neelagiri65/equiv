@@ -4,7 +4,7 @@
 //! like harvested inputs: running out of budget there is "not judged at this
 //! input" (counted in the receipt and printed), and the review goes on. A
 //! larger budget judges them. Written before the change (holdout).
-use equiv_review::{review, ArgType, Domain, ReviewSpec, ReviewVerdict, DEFAULT_BUDGET};
+use equiv_review::{ArgType, DEFAULT_BUDGET, Domain, ReviewSpec, ReviewVerdict, review};
 use std::path::{Path, PathBuf};
 
 fn dir(name: &str) -> PathBuf {
@@ -22,7 +22,17 @@ fn write(d: &Path, f: &str, body: &str) -> PathBuf {
 
 fn spec(sig: &str, budget: u64) -> ReviewSpec {
     let (t, dm) = ArgType::parse_domain(sig).unwrap();
-    ReviewSpec { func: "f".into(), args: vec![t], n: 50, seed: 1, budget, errors_agree: false, domains: vec![dm], same_host: false, hinted: false }
+    ReviewSpec {
+        func: "f".into(),
+        args: vec![t],
+        n: 50,
+        seed: 1,
+        budget,
+        errors_agree: false,
+        domains: vec![dm],
+        same_host: false,
+        hinted: false,
+    }
 }
 
 // The 4-character name never finishes; every other name is cheap. No literal
@@ -50,7 +60,14 @@ fn a_value_that_exhausts_the_budget_is_not_judged_and_the_review_goes_on() {
 fn a_real_difference_after_a_slow_value_is_still_found() {
     let d = dir("diff");
     write(&d, "names.py", NAMES);
-    let c = write(&d, "c.py", &SLOW.replace("return len(s)", "return len(s) + (1 if len(s) == len('ab') else 0)"));
+    let c = write(
+        &d,
+        "c.py",
+        &SLOW.replace(
+            "return len(s)",
+            "return len(s) + (1 if len(s) == len('ab') else 0)",
+        ),
+    );
     let r = write(&d, "r.py", SLOW);
     let rec = review(&c, &r, &spec("str[in names.NAMES]", DEFAULT_BUDGET)).expect("no safety stop");
     match rec.verdict {
@@ -68,9 +85,20 @@ fn a_larger_budget_judges_a_heavy_value() {
     let c = write(&d, "c.py", body);
     let r = write(&d, "r.py", body);
     let small = review(&c, &r, &spec("str[in names.NAMES]", 1_000_000)).expect("no safety stop");
-    assert!(matches!(small.verdict, ReviewVerdict::Equivalent { not_judged: 1, .. }), "{:?}", small.verdict);
+    assert!(
+        matches!(
+            small.verdict,
+            ReviewVerdict::Equivalent { not_judged: 1, .. }
+        ),
+        "{:?}",
+        small.verdict
+    );
     let big = review(&c, &r, &spec("str[in names.NAMES]", 50_000_000)).expect("no safety stop");
-    assert!(matches!(big.verdict, ReviewVerdict::Equivalent { not_judged: 0, .. }), "{:?}", big.verdict);
+    assert!(
+        matches!(big.verdict, ReviewVerdict::Equivalent { not_judged: 0, .. }),
+        "{:?}",
+        big.verdict
+    );
 }
 
 #[test]
@@ -99,7 +127,11 @@ fn one_side_running_past_the_budget_is_not_judged_and_said_so() {
     let c = write(&d, "c.py", SLOW);
     let r = write(&d, "r.py", "def f(s):\n    return len(s)\n");
     let rec = review(&c, &r, &spec("str[in names.NAMES]", DEFAULT_BUDGET)).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Equivalent { not_judged: 1, .. }), "{:?}", rec.verdict);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Equivalent { not_judged: 1, .. }),
+        "{:?}",
+        rec.verdict
+    );
     let note = equiv_review::not_judged_note(1);
     assert!(note.contains("not judged"), "{note}");
 }

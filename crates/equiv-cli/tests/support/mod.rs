@@ -261,7 +261,12 @@ impl Reader<'_> {
                         _ => return Err(format!("bad escape at byte {}", self.i)),
                     }
                 }
-                c if c < 0x20 => return Err(format!("raw control character in a string at byte {}", self.i)),
+                c if c < 0x20 => {
+                    return Err(format!(
+                        "raw control character in a string at byte {}",
+                        self.i
+                    ));
+                }
                 _ => {
                     let ch = self.s[self.i..].chars().next().ok_or("bad character")?;
                     out.push(ch);
@@ -302,12 +307,21 @@ pub fn fresh_dir(prefix: &str, name: &str) -> PathBuf {
 /// the repositories the tests create are ever seen (the temp dir may itself
 /// sit inside some checkout).
 pub fn ceiling() -> PathBuf {
-    std::env::temp_dir().canonicalize().unwrap_or_else(|_| std::env::temp_dir())
+    std::env::temp_dir()
+        .canonicalize()
+        .unwrap_or_else(|_| std::env::temp_dir())
 }
 
 pub fn git(d: &Path, args: &[&str]) {
     let ok = Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
         .args(args)
         .current_dir(d)
         .env("GIT_CEILING_DIRECTORIES", ceiling())
@@ -334,11 +348,31 @@ pub fn repo_with(d: &Path, files: &[(&str, &str)]) {
 
 #[test]
 fn the_reader_is_strict() {
-    assert_eq!(parse(r#"{"a":[1,-2.5e3,true,null,"x\u00e9\ud83d\ude00\n"]}"#).unwrap().at(&["a", "4"]).unwrap().str(), Some("xé😀\n"));
-    for bad in ["{", "[1,]", "{\"a\":1,\"a\":2}", "\"\u{1}\"", "01", "1.", "{} x", "\"\\ud800\"", "nul"] {
+    assert_eq!(
+        parse(r#"{"a":[1,-2.5e3,true,null,"x\u00e9\ud83d\ude00\n"]}"#)
+            .unwrap()
+            .at(&["a", "4"])
+            .unwrap()
+            .str(),
+        Some("xé😀\n")
+    );
+    for bad in [
+        "{",
+        "[1,]",
+        "{\"a\":1,\"a\":2}",
+        "\"\u{1}\"",
+        "01",
+        "1.",
+        "{} x",
+        "\"\\ud800\"",
+        "nul",
+    ] {
         assert!(parse(bad).is_err(), "{bad}");
     }
     let j = parse(r#"{"z":1,"a":2}"#).unwrap();
     assert_eq!(j.keys(), ["z", "a"]);
-    assert_eq!(parse(&quote("a\"b\\c\n\u{2}")).unwrap().str(), Some("a\"b\\c\n\u{2}"));
+    assert_eq!(
+        parse(&quote("a\"b\\c\n\u{2}")).unwrap().str(),
+        Some("a\"b\\c\n\u{2}")
+    );
 }

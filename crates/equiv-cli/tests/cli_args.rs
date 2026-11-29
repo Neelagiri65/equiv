@@ -17,7 +17,10 @@ fn dir(name: &str) -> PathBuf {
 
 fn run(d: &Path, args: &[&str], key: Option<&str>) -> (Option<i32>, String, String) {
     let mut c = Command::new(BIN);
-    c.args(args).current_dir(d).env("EQUIV_METRICS", "off").env_remove("EQUIV_SIGNING_KEY");
+    c.args(args)
+        .current_dir(d)
+        .env("EQUIV_METRICS", "off")
+        .env_remove("EQUIV_SIGNING_KEY");
     if let Some(k) = key {
         c.env("EQUIV_SIGNING_KEY", k);
     }
@@ -41,16 +44,31 @@ fn non_ascii_hex_is_a_clean_error_not_a_panic() {
 #[test]
 fn a_non_numeric_case_count_or_seed_is_a_usage_error() {
     let d = dir("n");
-    let (code, out, err) = run(&d, &["review", "c.py", "r.py", "f", "int", "abc", "--seed", "9"], None);
+    let (code, out, err) = run(
+        &d,
+        &["review", "c.py", "r.py", "f", "int", "abc", "--seed", "9"],
+        None,
+    );
     assert_eq!(code, Some(3), "{out}{err}");
-    assert!(!out.contains("EQUIVALENT"), "nothing may run on a bad command line: {out}");
+    assert!(
+        !out.contains("EQUIVALENT"),
+        "nothing may run on a bad command line: {out}"
+    );
     let (code, out, err) = run(&d, &["review", "c.py", "r.py", "f", "int", "abc"], None);
     assert_eq!(code, Some(3), "{out}{err}");
     assert!(err.contains("abc"), "the bad value is named: {err}");
-    let (code, out, err) = run(&d, &["review", "c.py", "r.py", "f", "int", "20", "x9"], None);
+    let (code, out, err) = run(
+        &d,
+        &["review", "c.py", "r.py", "f", "int", "20", "x9"],
+        None,
+    );
     assert_eq!(code, Some(3), "{out}{err}");
     assert!(err.contains("x9"), "{err}");
-    let (code, out, err) = run(&d, &["review", "c.py", "r.py", "f", "int", "20", "9", "extra"], None);
+    let (code, out, err) = run(
+        &d,
+        &["review", "c.py", "r.py", "f", "int", "20", "9", "extra"],
+        None,
+    );
     assert_eq!(code, Some(3), "{out}{err}");
     assert!(err.contains("extra"), "{err}");
     // The numeric forms keep working.
@@ -62,7 +80,11 @@ fn a_non_numeric_case_count_or_seed_is_a_usage_error() {
 #[test]
 fn an_unknown_flag_is_a_usage_error_naming_the_flag() {
     let d = dir("flag");
-    let (code, out, err) = run(&d, &["review", "c.py", "r.py", "f", "int", "--no-harvest"], None);
+    let (code, out, err) = run(
+        &d,
+        &["review", "c.py", "r.py", "f", "int", "--no-harvest"],
+        None,
+    );
     assert_eq!(code, Some(3), "{out}{err}");
     assert!(err.contains("--no-harvest"), "{err}");
     assert!(!out.contains("EQUIVALENT"), "{out}");
@@ -75,7 +97,20 @@ fn an_unknown_flag_is_a_usage_error_naming_the_flag() {
     // Every documented flag of `review` is still accepted.
     let (code, out, err) = run(
         &d,
-        &["review", "c.py", "r.py", "f", "int", "--all", "--errors-agree", "--same-host", "--budget", "1000000", "--inputs-from", "c.py"],
+        &[
+            "review",
+            "c.py",
+            "r.py",
+            "f",
+            "int",
+            "--all",
+            "--errors-agree",
+            "--same-host",
+            "--budget",
+            "1000000",
+            "--inputs-from",
+            "c.py",
+        ],
         None,
     );
     assert_eq!(code, Some(0), "{out}{err}");
@@ -86,14 +121,25 @@ fn sign_without_a_usable_key_fails_before_anything_runs() {
     let d = dir("sign");
     let (code, out, err) = run(&d, &["review", "c.py", "r.py", "f", "int", "--sign"], None);
     assert_eq!(code, Some(3), "{out}{err}");
-    assert!(out.is_empty(), "no verdict may be printed when the run is going to fail: {out}");
+    assert!(
+        out.is_empty(),
+        "no verdict may be printed when the run is going to fail: {out}"
+    );
     assert!(err.contains("EQUIV_SIGNING_KEY"), "{err}");
-    let (code, out, err) = run(&d, &["review", "c.py", "r.py", "f", "int", "--sign"], Some("nothex"));
+    let (code, out, err) = run(
+        &d,
+        &["review", "c.py", "r.py", "f", "int", "--sign"],
+        Some("nothex"),
+    );
     assert_eq!(code, Some(3), "{out}{err}");
     assert!(out.is_empty(), "{out}");
     // 64 bytes, but not ASCII: must be an error, not a panic.
     let odd = format!("{}é", "a".repeat(62));
-    let (code, out, err) = run(&d, &["review", "c.py", "r.py", "f", "int", "--sign"], Some(&odd));
+    let (code, out, err) = run(
+        &d,
+        &["review", "c.py", "r.py", "f", "int", "--sign"],
+        Some(&odd),
+    );
     assert_eq!(code, Some(3), "{out}{err}");
     assert!(!err.contains("panicked"), "{err}");
 }
@@ -119,10 +165,37 @@ fn explicit_help_exits_zero_and_no_arguments_stays_a_usage_error() {
 #[test]
 fn a_manifest_line_with_a_non_numeric_count_or_seed_is_an_error() {
     let d = dir("manifest");
-    for args in [&["init", "-q"][..], &["add", "."], &["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"]] {
-        assert!(Command::new("git").args(args).current_dir(&d).output().unwrap().status.success());
+    for args in [
+        &["init", "-q"][..],
+        &["add", "."],
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "-m",
+            "base",
+        ],
+    ] {
+        assert!(
+            Command::new("git")
+                .args(args)
+                .current_dir(&d)
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
     }
-    for bad in ["c.py : f : int : abc\n", "c.py : f : int : 20 : x\n", "c.py : f : int : 20 : 1 : more\n"] {
+    for bad in [
+        "c.py : f : int : abc\n",
+        "c.py : f : int : 20 : x\n",
+        "c.py : f : int : 20 : 1 : more\n",
+    ] {
         std::fs::write(d.join(".equiv-review"), bad).unwrap();
         let (code, out, err) = run(&d, &["review-pr", ".equiv-review", "--base", "HEAD"], None);
         assert_eq!(code, Some(3), "{bad}: {out}{err}");

@@ -4,7 +4,7 @@
 //! one could read a half-written file ("review-pr: nothing changed to review",
 //! seen in CI on the telemetry tests, which run four identical repos at once).
 
-use equiv_review::{detect_changed_functions, DetectedStatus};
+use equiv_review::{DetectedStatus, detect_changed_functions};
 
 #[test]
 fn parallel_detection_on_identical_sources_is_stable() {
@@ -18,7 +18,13 @@ fn parallel_detection_on_identical_sources_is_stable() {
             std::thread::spawn(move || {
                 (0..8)
                     .map(|_| match detect_changed_functions(&b, &h) {
-                        Ok(d) if d.len() == 1 && d[0].name == "f" && matches!(d[0].status, DetectedStatus::Checkable { .. }) => None,
+                        Ok(d)
+                            if d.len() == 1
+                                && d[0].name == "f"
+                                && matches!(d[0].status, DetectedStatus::Checkable { .. }) =>
+                        {
+                            None
+                        }
                         other => Some(format!("{other:?}")),
                     })
                     .find(Option::is_some)
@@ -26,8 +32,16 @@ fn parallel_detection_on_identical_sources_is_stable() {
             })
         })
         .collect();
-    let bad: Vec<String> = handles.into_iter().filter_map(|h| h.join().unwrap()).collect();
-    assert!(bad.is_empty(), "{} of 16 threads saw a wrong detection, e.g. {}", bad.len(), bad[0]);
+    let bad: Vec<String> = handles
+        .into_iter()
+        .filter_map(|h| h.join().unwrap())
+        .collect();
+    assert!(
+        bad.is_empty(),
+        "{} of 16 threads saw a wrong detection, e.g. {}",
+        bad.len(),
+        bad[0]
+    );
 }
 
 #[test]
@@ -45,7 +59,8 @@ fn detection_leaves_no_temp_files_behind() {
             // Only this test's files: the parallel test above shares the pid.
             n.starts_with("equiv_det")
                 && n.contains(&format!("_{pid}_"))
-                && std::fs::read_to_string(e.path()).is_ok_and(|t| t.contains("leftover-check 7f3a"))
+                && std::fs::read_to_string(e.path())
+                    .is_ok_and(|t| t.contains("leftover-check 7f3a"))
         })
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .collect();

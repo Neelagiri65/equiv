@@ -37,7 +37,10 @@ fn random16() -> [u8; 16] {
     #[cfg(unix)]
     {
         use std::io::Read as _;
-        if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)).is_ok() {
+        if std::fs::File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut b))
+            .is_ok()
+        {
             return b;
         }
     }
@@ -76,11 +79,18 @@ impl PrivateDir {
             // Not recursive: creation fails if the name already exists, so a
             // directory someone else made is never adopted.
             match b.create(&path) {
-                Ok(()) => return Ok(PrivateDir { path, written: std::cell::Cell::new(0) }),
+                Ok(()) => {
+                    return Ok(PrivateDir {
+                        path,
+                        written: std::cell::Cell::new(0),
+                    });
+                }
                 Err(e) => last = format!("{}: {e}", path.display()),
             }
         }
-        Err(format!("cannot create a private directory for the base files ({last})"))
+        Err(format!(
+            "cannot create a private directory for the base files ({last})"
+        ))
     }
 
     pub(crate) fn write(&self, name: &str, file: &str, src: &[u8]) -> Result<PathBuf, String> {
@@ -99,7 +109,9 @@ impl PrivateDir {
             use std::os::unix::fs::OpenOptionsExt;
             o.mode(0o600);
         }
-        o.open(&p).and_then(|mut f| f.write_all(src)).map_err(|e| format!("{}: {e}", p.display()))?;
+        o.open(&p)
+            .and_then(|mut f| f.write_all(src))
+            .map_err(|e| format!("{}: {e}", p.display()))?;
         Ok(p)
     }
 }
@@ -117,7 +129,11 @@ impl Drop for PrivateDir {
 }
 
 pub(crate) fn git(args: &[&str]) -> Result<std::process::Output, String> {
-    Command::new("git").args(["-c", "core.quotepath=false"]).args(args).output().map_err(|e| format!("git: {e}"))
+    Command::new("git")
+        .args(["-c", "core.quotepath=false"])
+        .args(args)
+        .output()
+        .map_err(|e| format!("git: {e}"))
 }
 
 /// `git` run as if started in `dir` (`git -C dir`), for callers whose files
@@ -175,7 +191,12 @@ fn resolve_base(base: &str) -> Result<String, String> {
         return Ok(sha);
     }
     let why = String::from_utf8_lossy(&out.stderr);
-    Err(why.lines().last().unwrap_or("git rev-parse failed").trim().to_string())
+    Err(why
+        .lines()
+        .last()
+        .unwrap_or("git rev-parse failed")
+        .trim()
+        .to_string())
 }
 
 /// The file's content at the (already resolved) base commit; None when the
@@ -195,7 +216,9 @@ fn show_at(sha: &str, spec: &str) -> Option<Vec<u8>> {
 /// treating it as "not at base" would quietly drop the base manifest.
 fn tree_spec(path: &str) -> Result<String, String> {
     if std::path::Path::new(path).is_absolute() || path.split(['/', '\\']).any(|p| p == "..") {
-        return Err(format!("`{path}`: give a path inside the repository, relative to the current directory"));
+        return Err(format!(
+            "`{path}`: give a path inside the repository, relative to the current directory"
+        ));
     }
     Ok(format!("./{}", path.strip_prefix("./").unwrap_or(path)))
 }
@@ -203,9 +226,20 @@ fn tree_spec(path: &str) -> Result<String, String> {
 #[derive(Clone)]
 enum Line {
     /// `file : fn : sig [: n [: seed]]`: head against base.
-    Plain { file: String, func: String, n: u32, seed: u64 },
+    Plain {
+        file: String,
+        func: String,
+        n: u32,
+        seed: u64,
+    },
     /// `twin : cand : ref : fn : sig [: flags]`: two files of the PR's tree.
-    Twin { cand: String, refr: String, func: String, errors_agree: bool, same_host: bool },
+    Twin {
+        cand: String,
+        refr: String,
+        func: String,
+        errors_agree: bool,
+        same_host: bool,
+    },
 }
 
 #[derive(Clone)]
@@ -244,7 +278,11 @@ fn parse_manifest(label: &str, text: &str) -> Result<Vec<ManifestLine>, String> 
                 return Err(at(usage.to_string()));
             }
             let (mut errors_agree, mut same_host) = (false, false);
-            for flag in parts.get(5).map(|f| f.split_whitespace().collect::<Vec<_>>()).unwrap_or_default() {
+            for flag in parts
+                .get(5)
+                .map(|f| f.split_whitespace().collect::<Vec<_>>())
+                .unwrap_or_default()
+            {
                 match flag {
                     "errors-agree" => errors_agree = true,
                     "same-host" => same_host = true,
@@ -273,12 +311,29 @@ fn parse_manifest(label: &str, text: &str) -> Result<Vec<ManifestLine>, String> 
                 Some(s) => args::number::<u64>("the seed", s).map_err(&at)?,
                 None => 1,
             };
-            (Line::Plain { file: parts[0].to_string(), func: parts[1].to_string(), n, seed }, parts[2])
+            (
+                Line::Plain {
+                    file: parts[0].to_string(),
+                    func: parts[1].to_string(),
+                    n,
+                    seed,
+                },
+                parts[2],
+            )
         };
         let (args, domains) = parse_sig(sig).map_err(&at)?;
-        let norm = parts.iter().map(|p| p.split_whitespace().collect::<Vec<_>>().join(" ")).collect::<Vec<_>>().join(" : ");
+        let norm = parts
+            .iter()
+            .map(|p| p.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect::<Vec<_>>()
+            .join(" : ");
         if out.iter().all(|l| l.norm != norm) {
-            out.push(ManifestLine { norm, line, args, domains });
+            out.push(ManifestLine {
+                norm,
+                line,
+                args,
+                domains,
+            });
         }
     }
     Ok(out)
@@ -325,7 +380,9 @@ fn still_bound(path: &str, name: &str) -> bool {
     if !std::path::Path::new(path).is_file() {
         return false;
     }
-    let out = Command::new("python3").args(["-I", "-c", BOUND_PY, path, name]).output();
+    let out = Command::new("python3")
+        .args(["-I", "-c", BOUND_PY, path, name])
+        .output();
     !matches!(out, Ok(o) if o.status.success() && String::from_utf8_lossy(&o.stdout).trim() == "absent")
 }
 
@@ -341,10 +398,25 @@ fn compose(rendered: &str, top: &str, after: &str, drop_headline: bool) -> Strin
     let Some(start) = rendered.find(anchor).map(|i| i + anchor.len()) else {
         return format!("{}\n{top}{after}\n{rendered}", equiv_review::MARKER);
     };
-    let end = rendered[start..].find('\n').map(|i| start + i + 1).unwrap_or(rendered.len());
-    let headline = if drop_headline { "" } else { &rendered[start..end] };
-    let after = if after.is_empty() { String::new() } else { format!("\n{after}") };
-    format!("{}{top}{headline}{after}{}", &rendered[..start], &rendered[end..])
+    let end = rendered[start..]
+        .find('\n')
+        .map(|i| start + i + 1)
+        .unwrap_or(rendered.len());
+    let headline = if drop_headline {
+        ""
+    } else {
+        &rendered[start..end]
+    };
+    let after = if after.is_empty() {
+        String::new()
+    } else {
+        format!("\n{after}")
+    };
+    format!(
+        "{}{top}{headline}{after}{}",
+        &rendered[..start],
+        &rendered[end..]
+    )
 }
 
 fn tick(s: &str) -> String {
@@ -438,12 +510,21 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
         }
         for (file, base_file) in &entries {
             let head_src = std::fs::read_to_string(file).unwrap_or_default();
-            let base_src = show_at(&diff_base, base_file).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+            let base_src = show_at(&diff_base, base_file)
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default();
             for d in equiv_review::detect_changed_functions(&base_src, &head_src)? {
                 match d.status {
                     DetectedStatus::Checkable { args } => {
                         let base_path = tmp.write(&d.name, file, base_src.as_bytes())?;
-                        checks.push(auto_check(d.name, PathBuf::from(file), base_path, args, budget, same_host));
+                        checks.push(auto_check(
+                            d.name,
+                            PathBuf::from(file),
+                            base_path,
+                            args,
+                            budget,
+                            same_host,
+                        ));
                     }
                     DetectedStatus::NotChecked { reason } => unchecked.push((d.name, reason)),
                 }
@@ -456,16 +537,21 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
             Err(e) => return Err(format!("{manifest}: {e}")),
         };
-        let base_text = show_at(&base_sha, &tree_spec(manifest)?).map(|b| String::from_utf8_lossy(&b).into_owned());
+        let base_text = show_at(&base_sha, &tree_spec(manifest)?)
+            .map(|b| String::from_utf8_lossy(&b).into_owned());
         let head_lines = match &head_text {
-            Some(t) => parse_manifest(manifest, t).map_err(|e| format!("{e} (the manifest in this PR)"))?,
+            Some(t) => {
+                parse_manifest(manifest, t).map_err(|e| format!("{e} (the manifest in this PR)"))?
+            }
             None => Vec::new(),
         };
         // (line, listed at base?)
         let mut lines: Vec<(ManifestLine, bool)> = Vec::new();
         match &base_text {
             None if head_text.is_none() => {
-                return Err(format!("{manifest}: no such manifest in this PR or at base `{base}`"));
+                return Err(format!(
+                    "{manifest}: no such manifest in this PR or at base `{base}`"
+                ));
             }
             None => {
                 manifest_note = format!(
@@ -477,16 +563,27 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
                 lines.extend(head_lines.iter().cloned().map(|l| (l, false)));
             }
             Some(bt) => {
-                let base_lines = parse_manifest(manifest, bt).map_err(|e| format!("{e} (the manifest at base `{base}`)"))?;
+                let base_lines = parse_manifest(manifest, bt)
+                    .map_err(|e| format!("{e} (the manifest at base `{base}`)"))?;
                 let at_base: HashSet<&str> = base_lines.iter().map(|l| l.norm.as_str()).collect();
                 let at_head: HashSet<&str> = head_lines.iter().map(|l| l.norm.as_str()).collect();
-                let dropped: Vec<&ManifestLine> = base_lines.iter().filter(|l| !at_head.contains(l.norm.as_str())).collect();
-                let added: Vec<&ManifestLine> = head_lines.iter().filter(|l| !at_base.contains(l.norm.as_str())).collect();
+                let dropped: Vec<&ManifestLine> = base_lines
+                    .iter()
+                    .filter(|l| !at_head.contains(l.norm.as_str()))
+                    .collect();
+                let added: Vec<&ManifestLine> = head_lines
+                    .iter()
+                    .filter(|l| !at_base.contains(l.norm.as_str()))
+                    .collect();
                 if !dropped.is_empty() || !added.is_empty() || head_text.is_none() {
                     let what = if head_text.is_none() {
                         format!("{} was deleted in this PR", tick(manifest))
                     } else {
-                        format!("{} in this PR differs from base {}", tick(manifest), tick(&base))
+                        format!(
+                            "{} in this PR differs from base {}",
+                            tick(manifest),
+                            tick(&base)
+                        )
                     };
                     manifest_note = format!(
                         "Manifest: {what}. The base version decides what is checked: every line listed at \
@@ -529,7 +626,13 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
         };
         for (l, listed_at_base) in lines {
             match l.line {
-                Line::Twin { cand, refr, func, errors_agree, same_host: line_same_host } => {
+                Line::Twin {
+                    cand,
+                    refr,
+                    func,
+                    errors_agree,
+                    same_host: line_same_host,
+                } => {
                     // Both files come from the PR's tree. A function that a
                     // base line names and that was in one of them at base,
                     // but is gone now, is a removal like any other.
@@ -565,7 +668,12 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
                         twin: Some((cand, refr)),
                     });
                 }
-                Line::Plain { file, func, n, seed } => {
+                Line::Plain {
+                    file,
+                    func,
+                    n,
+                    seed,
+                } => {
                     // None: the file did not exist at base (the base commit
                     // itself is readable). The check then runs against an
                     // empty base and reports that there is nothing to
@@ -582,7 +690,17 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
                         name: func.clone(),
                         head_path: PathBuf::from(&file),
                         base_path,
-                        spec: ReviewSpec { func, args: l.args, n, seed, budget, errors_agree: false, domains: l.domains, same_host, hinted: false },
+                        spec: ReviewSpec {
+                            func,
+                            args: l.args,
+                            n,
+                            seed,
+                            budget,
+                            errors_agree: false,
+                            domains: l.domains,
+                            same_host,
+                            hinted: false,
+                        },
                         twin: None,
                     });
                 }
@@ -604,8 +722,16 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
     let harvested: Vec<Vec<equiv_review::Slots>> = if a.has("--no-harvest") {
         Vec::new()
     } else {
-        let wanted: Vec<(String, PathBuf, Vec<ArgType>)> =
-            checks.iter().map(|c| (c.spec.func.clone(), c.head_path.clone(), c.spec.args.clone())).collect();
+        let wanted: Vec<(String, PathBuf, Vec<ArgType>)> = checks
+            .iter()
+            .map(|c| {
+                (
+                    c.spec.func.clone(),
+                    c.head_path.clone(),
+                    c.spec.args.clone(),
+                )
+            })
+            .collect();
         let files = equiv_review::harvest::python_files(std::path::Path::new("."));
         equiv_review::harvest::harvest(&wanted, &files)
     };
@@ -614,7 +740,11 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
     // checked" like a safety stop or a refusal: nothing diverged, but
     // the run is not a clean pass (0). Exit 2 says so; whether that
     // blocks the merge is the Action's `fail-on-not-checked` input.
-    let code = if code == 0 && !unchecked.is_empty() { 2 } else { code };
+    let code = if code == 0 && !unchecked.is_empty() {
+        2
+    } else {
+        code
+    };
     // A listed function that is gone is a behaviour change: every caller of
     // it now fails. Same status as a divergence.
     let code = if removed.is_empty() { code } else { 1 };
@@ -626,9 +756,10 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
     // Sign if a key is configured (CI secret). Absent key => unsigned,
     // never an error: fork PRs legitimately have no secret access.
     let key = match std::env::var("EQUIV_SIGNING_KEY") {
-        Ok(s) if !s.trim().is_empty() => {
-            Some(equiv_core::SigningKey::from_hex(&s).map_err(|e| format!("bad EQUIV_SIGNING_KEY: {e:?}"))?)
-        }
+        Ok(s) if !s.trim().is_empty() => Some(
+            equiv_core::SigningKey::from_hex(&s)
+                .map_err(|e| format!("bad EQUIV_SIGNING_KEY: {e:?}"))?,
+        ),
         _ => None,
     };
     let signer_hex = key.as_ref().map(|k| crate::hex(&k.public_key()));
@@ -638,9 +769,17 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
         // receipt belongs in CI artifact storage, not just the comment.
         let mut buf = String::new();
         // A safety stop has no receipt, so nothing is signed for it.
-        for (it, r) in items.iter().filter_map(|it| it.outcome.as_ref().ok().map(|r| (it, r))) {
+        for (it, r) in items
+            .iter()
+            .filter_map(|it| it.outcome.as_ref().ok().map(|r| (it, r)))
+        {
             let signed = equiv_core::SignedReceipt::sign(r.to_bytes(), k);
-            buf.push_str(&format!("{}\t{}\t{}\n", it.name, crate::hex(&signed.receipt_id()), crate::hex(&signed.to_bytes())));
+            buf.push_str(&format!(
+                "{}\t{}\t{}\n",
+                it.name,
+                crate::hex(&signed.receipt_id()),
+                crate::hex(&signed.to_bytes())
+            ));
         }
         if let Some(p) = a.value("--receipts-out") {
             std::fs::write(p, &buf).map_err(|e| format!("{p}: {e}"))?;
@@ -687,8 +826,17 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
         }
         top.push('\n');
     }
-    let rendered = equiv_review::render_markdown_with_unchecked(&items, signer_hex.as_deref(), &unchecked);
-    print!("{}", compose(&rendered, &top, &manifest_note, items.is_empty() && unchecked.is_empty()));
+    let rendered =
+        equiv_review::render_markdown_with_unchecked(&items, signer_hex.as_deref(), &unchecked);
+    print!(
+        "{}",
+        compose(
+            &rendered,
+            &top,
+            &manifest_note,
+            items.is_empty() && unchecked.is_empty()
+        )
+    );
     Ok(code as u8)
 }
 
@@ -698,10 +846,16 @@ mod tests {
 
     #[test]
     fn compose_keeps_the_marker_first_and_places_the_notes_around_the_headline() {
-        let r = format!("{}\n## equiv review\n\n1 checked function: fine.\n\n| a |\n", equiv_review::MARKER);
+        let r = format!(
+            "{}\n## equiv review\n\n1 checked function: fine.\n\n| a |\n",
+            equiv_review::MARKER
+        );
         let out = compose(&r, "TOP\n\n", "NOTE\n", false);
         assert!(out.starts_with(equiv_review::MARKER));
-        assert!(out.contains("## equiv review\n\nTOP\n\n1 checked function: fine.\n\nNOTE\n\n| a |\n"), "{out}");
+        assert!(
+            out.contains("## equiv review\n\nTOP\n\n1 checked function: fine.\n\nNOTE\n\n| a |\n"),
+            "{out}"
+        );
         let out = compose(&r, "TOP\n\n", "", true);
         assert!(!out.contains("checked function"), "{out}");
         assert_eq!(compose(&r, "", "", false), r);
@@ -725,7 +879,10 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            assert_eq!(std::fs::metadata(&d.path).unwrap().permissions().mode() & 0o777, 0o700);
+            assert_eq!(
+                std::fs::metadata(&d.path).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
         }
         let other = PrivateDir::create().unwrap();
         assert_ne!(d.path, other.path);

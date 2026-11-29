@@ -11,7 +11,7 @@
 //!   and other tuple subclasses are still refused. Never judge what we cannot
 //!   compare.
 
-use equiv_review::{review, ArgType, ReviewSpec, ReviewVerdict};
+use equiv_review::{ArgType, ReviewSpec, ReviewVerdict, review};
 use std::io::Write;
 
 fn wp(name: &str, body: &str) -> std::path::PathBuf {
@@ -21,12 +21,24 @@ fn wp(name: &str, body: &str) -> std::path::PathBuf {
     p
 }
 fn spec(func: &str) -> ReviewSpec {
-    ReviewSpec { func: func.into(), args: vec![ArgType::Int], n: 200, seed: 1, budget: equiv_review::DEFAULT_BUDGET, errors_agree: false, domains: vec![], same_host: false, hinted: false }
+    ReviewSpec {
+        func: func.into(),
+        args: vec![ArgType::Int],
+        n: 200,
+        seed: 1,
+        budget: equiv_review::DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![],
+        same_host: false,
+        hinted: false,
+    }
 }
 fn verdict(c: &str, r: &str, name: &str) -> ReviewVerdict {
     let cand = wp(&format!("{name}_c"), c);
     let refr = wp(&format!("{name}_r"), r);
-    review(&cand, &refr, &spec("f")).expect("no safety stop").verdict
+    review(&cand, &refr, &spec("f"))
+        .expect("no safety stop")
+        .verdict
 }
 
 #[test]
@@ -35,38 +47,77 @@ fn same_tuple_is_equivalent_and_reproducible() {
     let refr = wp("eq_r", "def f(n):\n    a = n\n    return a, a + a\n");
     let r1 = review(&cand, &refr, &spec("f")).expect("no safety stop");
     let r2 = review(&cand, &refr, &spec("f")).expect("no safety stop");
-    assert!(matches!(r1.verdict, ReviewVerdict::Equivalent { .. }), "got {:?}", r1.verdict);
+    assert!(
+        matches!(r1.verdict, ReviewVerdict::Equivalent { .. }),
+        "got {:?}",
+        r1.verdict
+    );
     assert_eq!(r1.sha256(), r2.sha256());
 }
 
 #[test]
 fn tuple_content_divergence_caught() {
-    let v = verdict("def f(n):\n    return (n, n)\n", "def f(n):\n    return (n, n + 1)\n", "tc");
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    let v = verdict(
+        "def f(n):\n    return (n, n)\n",
+        "def f(n):\n    return (n, n + 1)\n",
+        "tc",
+    );
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
 fn tuple_order_is_observable() {
-    let v = verdict("def f(n):\n    return (n, n + 1)\n", "def f(n):\n    return (n + 1, n)\n", "to");
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    let v = verdict(
+        "def f(n):\n    return (n, n + 1)\n",
+        "def f(n):\n    return (n + 1, n)\n",
+        "to",
+    );
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
 fn tuple_vs_list_is_a_change() {
-    let v = verdict("def f(n):\n    return [n, n + 1]\n", "def f(n):\n    return (n, n + 1)\n", "tl");
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    let v = verdict(
+        "def f(n):\n    return [n, n + 1]\n",
+        "def f(n):\n    return (n, n + 1)\n",
+        "tl",
+    );
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
 fn one_tuple_vs_scalar_is_a_change() {
-    let v = verdict("def f(n):\n    return n\n", "def f(n):\n    return (n,)\n", "one");
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    let v = verdict(
+        "def f(n):\n    return n\n",
+        "def f(n):\n    return (n,)\n",
+        "one",
+    );
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
 fn empty_tuple_vs_empty_list_is_a_change() {
-    let v = verdict("def f(n):\n    return []\n", "def f(n):\n    return ()\n", "empty");
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    let v = verdict(
+        "def f(n):\n    return []\n",
+        "def f(n):\n    return ()\n",
+        "empty",
+    );
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -79,13 +130,18 @@ fn tuple_nested_in_list_and_dict_is_compared() {
     assert!(matches!(v, ReviewVerdict::Equivalent { .. }), "got {v:?}");
 }
 
-const NT_A: &str = "from collections import namedtuple\nRGB = namedtuple('RGB', ['red', 'green', 'blue'])\n";
+const NT_A: &str =
+    "from collections import namedtuple\nRGB = namedtuple('RGB', ['red', 'green', 'blue'])\n";
 const NT_TYPING: &str = "from typing import NamedTuple\nclass RGB(NamedTuple):\n    red: int\n    green: int\n    blue: int\n";
 
 #[test]
 fn separately_defined_namedtuples_same_shape_equivalent() {
     let body = "def f(n):\n    return RGB(n, n + 1, n + 2)\n";
-    let v = verdict(&format!("{NT_TYPING}{body}"), &format!("{NT_A}{body}"), "nt_eq");
+    let v = verdict(
+        &format!("{NT_TYPING}{body}"),
+        &format!("{NT_A}{body}"),
+        "nt_eq",
+    );
     assert!(matches!(v, ReviewVerdict::Equivalent { .. }), "got {v:?}");
 }
 
@@ -96,7 +152,10 @@ fn namedtuple_value_divergence_caught() {
         &format!("{NT_A}def f(n):\n    return RGB(n, n + 1, n)\n"),
         "nt_val",
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -106,15 +165,25 @@ fn namedtuple_vs_plain_tuple_is_a_change() {
         &format!("{NT_A}def f(n):\n    return RGB(n, n + 1, n + 2)\n"),
         "nt_plain",
     );
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
 fn namedtuple_field_rename_is_a_change() {
     let other = "from collections import namedtuple\nRGB = namedtuple('RGB', ['r', 'g', 'b'])\n";
     let body = "def f(n):\n    return RGB(n, n + 1, n + 2)\n";
-    let v = verdict(&format!("{other}{body}"), &format!("{NT_A}{body}"), "nt_fields");
-    assert!(matches!(v, ReviewVerdict::Counterexample { .. }), "got {v:?}");
+    let v = verdict(
+        &format!("{other}{body}"),
+        &format!("{NT_A}{body}"),
+        "nt_fields",
+    );
+    assert!(
+        matches!(v, ReviewVerdict::Counterexample { .. }),
+        "got {v:?}"
+    );
 }
 
 #[test]
@@ -126,7 +195,10 @@ fn tuple_containing_set_still_refused() {
 
 #[test]
 fn other_tuple_subclass_still_refused() {
-    let p = wp("tsub", "class T(tuple):\n    pass\ndef f(n):\n    return T((n, n))\n");
+    let p = wp(
+        "tsub",
+        "class T(tuple):\n    pass\ndef f(n):\n    return T((n, n))\n",
+    );
     let v = review(&p, &p, &spec("f")).expect("no safety stop").verdict;
     assert!(matches!(v, ReviewVerdict::Refused { .. }), "got {v:?}");
 }
@@ -135,12 +207,25 @@ fn other_tuple_subclass_still_refused() {
 // proving the tuple and namedtuple canonical forms are byte-identical.
 #[test]
 fn golden_tuple_receipt_id_is_stable() {
-    let cand = wp("gt_c", &format!("{NT_A}def f(n):\n    return [(n, (n,)), RGB(n, 0, ())]\n"));
-    let refr = wp("gt_r", &format!("{NT_A}def f(n):\n    return [(n, (n + 1,)), RGB(n, 0, ())]\n"));
+    let cand = wp(
+        "gt_c",
+        &format!("{NT_A}def f(n):\n    return [(n, (n,)), RGB(n, 0, ())]\n"),
+    );
+    let refr = wp(
+        "gt_r",
+        &format!("{NT_A}def f(n):\n    return [(n, (n + 1,)), RGB(n, 0, ())]\n"),
+    );
     // python field pinned to the CI minor before hashing; see floats.rs.
     let mut r = review(&cand, &refr, &spec("f")).expect("no safety stop");
-    assert!(matches!(r.verdict, ReviewVerdict::Counterexample { .. }), "got {:?}", r.verdict);
+    assert!(
+        matches!(r.verdict, ReviewVerdict::Counterexample { .. }),
+        "got {:?}",
+        r.verdict
+    );
     r.python = "3.12".into();
     let id: String = r.sha256().iter().map(|b| format!("{b:02x}")).collect();
-    assert_eq!(id, "ff3281549b520f08f300a5ea2c07e32656353ae066a0d6665de18784ee25b3a0", "receipt-id drifted");
+    assert_eq!(
+        id, "ff3281549b520f08f300a5ea2c07e32656353ae066a0d6665de18784ee25b3a0",
+        "receipt-id drifted"
+    );
 }

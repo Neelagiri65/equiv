@@ -4,7 +4,7 @@
 //! decorator, in the order it was always built in, so a product under the
 //! cap is harvested exactly as before and a huge one costs a bounded amount.
 //! (require python3 on PATH)
-use equiv_review::harvest::{harvest, HARVEST_CAP, PARAMETRIZE_ROWS_CAP};
+use equiv_review::harvest::{HARVEST_CAP, PARAMETRIZE_ROWS_CAP, harvest};
 use equiv_review::{ArgType, PyVal};
 use std::path::PathBuf;
 
@@ -39,7 +39,11 @@ fn a_huge_stacked_product_is_cut_early() {
     let started = std::time::Instant::now();
     let h = harvest(&wanted(&d), &[d.join("test_f.py")]).pop().unwrap();
     // Generous: the full product takes minutes and gigabytes.
-    assert!(started.elapsed().as_secs() < 30, "took {:?}", started.elapsed());
+    assert!(
+        started.elapsed().as_secs() < 30,
+        "took {:?}",
+        started.elapsed()
+    );
     assert_eq!(h.len(), HARVEST_CAP, "the first rows are still harvested");
     // The first rows of the product in its usual order: the first
     // decorator's value fixed, the last one running.

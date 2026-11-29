@@ -3,11 +3,14 @@
 //! and anything beyond a limit is a clean error, never an abort.
 
 use equiv_core::cbor::CborError;
-use equiv_core::codec::{decode_contract, encode_contract, DecodeError};
+use equiv_core::codec::{DecodeError, decode_contract, encode_contract};
 use equiv_core::text::parse_contract;
 
 fn params(n: usize) -> String {
-    (0..n).map(|i| format!("(param $p{i} i32)")).collect::<Vec<_>>().join(" ")
+    (0..n)
+        .map(|i| format!("(param $p{i} i32)"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn nots(n: usize, leaf: &str) -> String {
@@ -17,7 +20,11 @@ fn nots(n: usize, leaf: &str) -> String {
 fn roundtrips(src: &str) {
     let c = parse_contract(src).unwrap_or_else(|e| panic!("should parse: {e:?}"));
     let bytes = encode_contract(&c);
-    assert_eq!(decode_contract(&bytes).as_ref(), Ok(&c), "encoder output must decode");
+    assert_eq!(
+        decode_contract(&bytes).as_ref(),
+        Ok(&c),
+        "encoder output must decode"
+    );
 }
 
 #[test]
@@ -56,7 +63,10 @@ fn decoder_refuses_more_params_than_can_be_indexed() {
     let mut c = parse_contract(&src).unwrap();
     c.target.params.push(equiv_core::ast::ValType::I32);
     let bytes = encode_contract(&c);
-    assert!(matches!(decode_contract(&bytes), Err(DecodeError::Validate(_))));
+    assert!(matches!(
+        decode_contract(&bytes),
+        Err(DecodeError::Validate(_))
+    ));
 }
 
 #[test]
@@ -78,7 +88,9 @@ fn duplicate_clauses_are_refused() {
     let h = "ab".repeat(32);
     for r in [
         format!("(refines (artifact sha256:{h}) \"g\" (over $x) (over $x))"),
-        format!("(refines (artifact sha256:{h}) \"g\" (over $x) (assuming (c32 1)) (assuming (c32 0)))"),
+        format!(
+            "(refines (artifact sha256:{h}) \"g\" (over $x) (assuming (c32 1)) (assuming (c32 0)))"
+        ),
     ] {
         let src = format!("(contract eqc/0 {t} (pre (c32 1)) (post (c32 1)) (frame) {r})");
         assert!(parse_contract(&src).is_err(), "must refuse: {r}");
@@ -102,24 +114,54 @@ fn depth_limit_matches_the_decoder_in_every_position() {
     let h = "ab".repeat(32);
     // `nots(n, leaf)` nests n + 1 levels (the leaf is one).
     let cases: [(&str, usize, Box<dyn Fn(&str) -> String>); 4] = [
-        ("pre", 63, Box::new(|e| format!("(pre {e}) (post (c32 1)) (frame)"))),
-        ("frame", 62, Box::new(|e| format!("(pre (c32 1)) (post (c32 1)) (frame (range (c32 0) {e}))"))),
-        ("over", 61, Box::new({
-            let h = h.clone();
-            move |e| format!("(pre (c32 1)) (post (c32 1)) (frame) (refines (artifact sha256:{h}) \"g\" (over {e}))")
-        })),
-        ("assuming", 62, Box::new({
-            let h = h.clone();
-            move |e| format!("(pre (c32 1)) (post (c32 1)) (frame) (refines (artifact sha256:{h}) \"g\" (over) (assuming {e}))")
-        })),
+        (
+            "pre",
+            63,
+            Box::new(|e| format!("(pre {e}) (post (c32 1)) (frame)")),
+        ),
+        (
+            "frame",
+            62,
+            Box::new(|e| format!("(pre (c32 1)) (post (c32 1)) (frame (range (c32 0) {e}))")),
+        ),
+        (
+            "over",
+            61,
+            Box::new({
+                let h = h.clone();
+                move |e| {
+                    format!(
+                        "(pre (c32 1)) (post (c32 1)) (frame) (refines (artifact sha256:{h}) \"g\" (over {e}))"
+                    )
+                }
+            }),
+        ),
+        (
+            "assuming",
+            62,
+            Box::new({
+                let h = h.clone();
+                move |e| {
+                    format!(
+                        "(pre (c32 1)) (post (c32 1)) (frame) (refines (artifact sha256:{h}) \"g\" (over) (assuming {e}))"
+                    )
+                }
+            }),
+        ),
     ];
     for (name, max, wrap) in cases {
         // frame wraps the expression in a `range`, which is one level itself.
         let own = if name == "frame" { 1 } else { 0 };
-        let ok = format!("(contract eqc/0 {t} {})", wrap(&nots(max - 1 - own, "(c32 1)")));
+        let ok = format!(
+            "(contract eqc/0 {t} {})",
+            wrap(&nots(max - 1 - own, "(c32 1)"))
+        );
         roundtrips(&ok);
         let over = format!("(contract eqc/0 {t} {})", wrap(&nots(max - own, "(c32 1)")));
-        assert!(parse_contract(&over).is_err(), "{name}: one level past the limit must be refused");
+        assert!(
+            parse_contract(&over).is_err(),
+            "{name}: one level past the limit must be refused"
+        );
     }
 }
 
@@ -145,7 +187,10 @@ fn wide_and_is_refused_or_roundtrips() {
 fn decoder_depth_limit_unchanged() {
     let mut bytes = vec![0x81u8; 66];
     bytes.push(0x00);
-    assert_eq!(equiv_core::cbor::from_bytes(&bytes), Err(CborError::TooDeep));
+    assert_eq!(
+        equiv_core::cbor::from_bytes(&bytes),
+        Err(CborError::TooDeep)
+    );
     let mut bytes = vec![0x81u8; 64];
     bytes.push(0x00);
     assert!(equiv_core::cbor::from_bytes(&bytes).is_ok());

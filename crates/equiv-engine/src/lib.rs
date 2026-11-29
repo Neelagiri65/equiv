@@ -78,7 +78,7 @@ pub fn check_with_reference(
             return unknown(
                 UnknownReason::IllFormedExpr,
                 format!("the artifact is not a readable WASM module: {e}"),
-            )
+            );
         }
     };
     if facts.export_sig(&target.name).is_none() {
@@ -145,7 +145,10 @@ pub fn check_with_reference(
             }
         }
         let identity = flat.len() == target.params.len()
-            && flat.iter().enumerate().all(|(i, e)| matches!(e, equiv_core::ast::Expr::Arg(n) if *n as usize == i));
+            && flat
+                .iter()
+                .enumerate()
+                .all(|(i, e)| matches!(e, equiv_core::ast::Expr::Arg(n) if *n as usize == i));
         if !identity {
             return unknown(
                 UnknownReason::UnsupportedFeature,
@@ -170,8 +173,10 @@ pub fn check_with_reference(
             Err(wasm::WasmError::Parse(e)) => {
                 return unknown(
                     UnknownReason::IllFormedExpr,
-                    format!("the reference is not a readable WASM module: {e}; nothing was compared"),
-                )
+                    format!(
+                        "the reference is not a readable WASM module: {e}; nothing was compared"
+                    ),
+                );
             }
         };
         if let Some((reason, why)) = wasm::signature_problem(&ref_facts, &ref_target) {
@@ -188,7 +193,10 @@ pub fn check_with_reference(
                 ),
             );
         }
-        if ref_facts.memories > 0 && !ref_facts.memory_exported && !bmc::touches_no_memory(bytes, &r.func) {
+        if ref_facts.memories > 0
+            && !ref_facts.memory_exported
+            && !bmc::touches_no_memory(bytes, &r.func)
+        {
             return unknown(
                 UnknownReason::UnsupportedFeature,
                 "the reference has a linear memory but does not export it, so the bytes it writes cannot be \
@@ -196,7 +204,10 @@ pub fn check_with_reference(
                     .into(),
             );
         }
-        compare = Some(difftest::Reference { wasm: bytes, target: ref_target });
+        compare = Some(difftest::Reference {
+            wasm: bytes,
+            target: ref_target,
+        });
     }
 
     // Symbolic path first (loop-free scalar envelope; floats never reach it
@@ -223,7 +234,8 @@ pub fn check_with_reference(
         return Checked { receipt: r, note };
     }
     // Fallback: deterministic differential testing.
-    let (verdict, note) = difftest::difftest_with_reference(artifact, contract, cfg, compare.as_ref());
+    let (verdict, note) =
+        difftest::difftest_with_reference(artifact, contract, cfg, compare.as_ref());
     Checked {
         receipt: receipt(verdict),
         note,

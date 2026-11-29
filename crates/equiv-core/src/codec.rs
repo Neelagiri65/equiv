@@ -144,7 +144,12 @@ fn expr_value(e: &Expr) -> Value {
         Expr::Bor(a, b) => arr(vec![u(op::BOR), expr_value(a), expr_value(b)]),
         Expr::Bnot(a) => arr(vec![u(op::BNOT), expr_value(a)]),
         Expr::Implies(a, b) => arr(vec![u(op::IMPLIES), expr_value(a), expr_value(b)]),
-        Expr::Ite(c, a, b) => arr(vec![u(op::ITE), expr_value(c), expr_value(a), expr_value(b)]),
+        Expr::Ite(c, a, b) => arr(vec![
+            u(op::ITE),
+            expr_value(c),
+            expr_value(a),
+            expr_value(b),
+        ]),
         Expr::Byte(s, a) => arr(vec![u(op::BYTE), u(state_code(*s)), expr_value(a)]),
         Expr::Word32(s, a) => arr(vec![u(op::WORD32), u(state_code(*s)), expr_value(a)]),
         Expr::Word64(s, a) => arr(vec![u(op::WORD64), u(state_code(*s)), expr_value(a)]),
@@ -206,7 +211,10 @@ pub fn encode_contract(c: &Contract) -> Vec<u8> {
     }
     entries.push((K_PRE, expr_value(&c.pre)));
     entries.push((K_POST, expr_value(&c.post)));
-    entries.push((K_FRAME, Value::Array(c.frame.iter().map(expr_value).collect())));
+    entries.push((
+        K_FRAME,
+        Value::Array(c.frame.iter().map(expr_value).collect()),
+    ));
     if let Some(r) = &c.refines {
         entries.push((K_REFINES, refines_value(r)));
     }
@@ -298,11 +306,19 @@ fn decode_expr(v: &Value) -> Result<Expr, DecodeError> {
     };
     if let Some(o) = bv_op_from(code) {
         need(2)?;
-        return Ok(Expr::Bv(o, decode_expr(&args[0])?.into(), decode_expr(&args[1])?.into()));
+        return Ok(Expr::Bv(
+            o,
+            decode_expr(&args[0])?.into(),
+            decode_expr(&args[1])?.into(),
+        ));
     }
     if let Some(o) = cmp_op_from(code) {
         need(2)?;
-        return Ok(Expr::Cmp(o, decode_expr(&args[0])?.into(), decode_expr(&args[1])?.into()));
+        return Ok(Expr::Cmp(
+            o,
+            decode_expr(&args[0])?.into(),
+            decode_expr(&args[1])?.into(),
+        ));
     }
     Ok(match code {
         op::C32 => {
@@ -405,7 +421,11 @@ fn decode_expr(v: &Value) -> Result<Expr, DecodeError> {
             need(3)?;
             let k = as_uint(&args[0], "forall_b k")?;
             let k = u32::try_from(k).map_err(|_| DecodeError::BadShape("forall_b k range"))?;
-            Expr::ForallB(k, decode_expr(&args[1])?.into(), decode_expr(&args[2])?.into())
+            Expr::ForallB(
+                k,
+                decode_expr(&args[1])?.into(),
+                decode_expr(&args[2])?.into(),
+            )
         }
         other => return Err(DecodeError::UnknownOpcode(other)),
     })

@@ -7,7 +7,10 @@
 //! holds every value in at least one list. The lists live in a separate
 //! module so no name is a literal of the reviewed source.
 //! (require python3 on PATH)
-use equiv_review::{provenance_note, review, ArgType, Domain, ReviewReceipt, ReviewSpec, ReviewVerdict, DEFAULT_BUDGET};
+use equiv_review::{
+    ArgType, DEFAULT_BUDGET, Domain, ReviewReceipt, ReviewSpec, ReviewVerdict, provenance_note,
+    review,
+};
 use std::path::{Path, PathBuf};
 
 fn dir(name: &str) -> PathBuf {
@@ -23,8 +26,21 @@ fn write(d: &Path, f: &str, body: &str) -> PathBuf {
 }
 
 fn run(c: &Path, r: &Path, sigs: &[&str], n: u32) -> ReviewReceipt {
-    let (args, domains): (Vec<ArgType>, Vec<Domain>) = sigs.iter().map(|s| ArgType::parse_domain(s).unwrap()).unzip();
-    let spec = ReviewSpec { func: "f".into(), args, n, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains, same_host: false, hinted: false };
+    let (args, domains): (Vec<ArgType>, Vec<Domain>) = sigs
+        .iter()
+        .map(|s| ArgType::parse_domain(s).unwrap())
+        .unzip();
+    let spec = ReviewSpec {
+        func: "f".into(),
+        args,
+        n,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains,
+        same_host: false,
+        hinted: false,
+    };
     review(c, r, &spec).expect("no safety stop")
 }
 
@@ -38,18 +54,36 @@ fn judged(rec: &ReviewReceipt) -> u32 {
 #[test]
 fn sampled_pairs_across_two_value_sets_are_stated_with_their_numbers() {
     let d = dir("pairs");
-    write(&d, "names.py", "NAMES = ['n%03d' % i for i in range(300)]\n");
+    write(
+        &d,
+        "names.py",
+        "NAMES = ['n%03d' % i for i in range(300)]\n",
+    );
     let src = "def f(a, b):\n    return a < b\n";
     let (c, r) = (write(&d, "c.py", src), write(&d, "r.py", src));
-    let rec = run(&c, &r, &["str[in names.NAMES]", "str[in names.NAMES]"], 2000);
+    let rec = run(
+        &c,
+        &r,
+        &["str[in names.NAMES]", "str[in names.NAMES]"],
+        2000,
+    );
     let n = judged(&rec);
     // Each argument's 300 values were all tried, as before...
-    assert_eq!(rec.domains.matches("(300 values)").count(), 2, "{}", rec.domains);
+    assert_eq!(
+        rec.domains.matches("(300 values)").count(),
+        2,
+        "{}",
+        rec.domains
+    );
     // ...and the pairs were sampled: every input is a distinct pair here.
     let want = format!("combinations across value-set arguments sampled: only {n} of 90000 tried");
     assert!(rec.domains.ends_with(&want), "{}", rec.domains);
     assert!(n < 90000);
-    assert!(provenance_note(&rec).contains(&want), "the provenance line carries it: {}", provenance_note(&rec));
+    assert!(
+        provenance_note(&rec).contains(&want),
+        "the provenance line carries it: {}",
+        provenance_note(&rec)
+    );
 }
 
 #[test]
@@ -65,7 +99,11 @@ fn completely_covered_combinations_need_no_note() {
     let src = "def f(a, n):\n    return a + str(n)\n";
     let (c, r) = (write(&d, "c1.py", src), write(&d, "r1.py", src));
     let rec = run(&c, &r, &["str[in names.NAMES]", "int"], 200);
-    assert!(!rec.domains.contains("combinations") && !rec.domains.contains("tried"), "{}", rec.domains);
+    assert!(
+        !rec.domains.contains("combinations") && !rec.domains.contains("tried"),
+        "{}",
+        rec.domains
+    );
 }
 
 #[test]
@@ -93,10 +131,16 @@ fn a_list_argument_holds_every_value_in_some_list_and_says_what_was_sampled() {
     );
     // Several positions, none named by a literal: each is in some list.
     for k in [1, 1047, 1998] {
-        let c = write(&d, &format!("c{k}.py"), &format!("def f(xs):\n    return 1 if 'n' + str({k} + 0) in xs else 0\n"));
+        let c = write(
+            &d,
+            &format!("c{k}.py"),
+            &format!("def f(xs):\n    return 1 if 'n' + str({k} + 0) in xs else 0\n"),
+        );
         let rec = run(&c, &r, &["list[str[in names.NAMES]]"], 50);
         match rec.verdict {
-            ReviewVerdict::Counterexample { input, .. } => assert!(input.contains(&format!("'n{k}'")), "{k}: {input}"),
+            ReviewVerdict::Counterexample { input, .. } => {
+                assert!(input.contains(&format!("'n{k}'")), "{k}: {input}")
+            }
             v => panic!("{k}: {v:?}"),
         }
     }

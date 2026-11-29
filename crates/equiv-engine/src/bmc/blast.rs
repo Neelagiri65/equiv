@@ -34,11 +34,7 @@ impl<'a> Blaster<'a> {
     }
 
     fn lit_const(&self, v: bool) -> Lit {
-        if v {
-            self.tru
-        } else {
-            !self.tru
-        }
+        if v { self.tru } else { !self.tru }
     }
 
     fn gate_and(&mut self, a: Lit, b: Lit) -> Lit {

@@ -6,7 +6,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const ENTRYPOINT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/equiv-review-entrypoint.sh");
+const ENTRYPOINT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../scripts/equiv-review-entrypoint.sh"
+);
 
 fn dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("equiv_cli_intent_{name}_{}", std::process::id()));
@@ -17,7 +20,11 @@ fn dir(name: &str) -> PathBuf {
 /// A fake `equiv` that prints a marker comment and exits with `code`.
 fn fake_bin(d: &Path, code: u8) -> PathBuf {
     let p = d.join(format!("fake-equiv-{code}"));
-    std::fs::write(&p, format!("#!/bin/sh\necho '<!-- equiv-review -->'\necho 'fake comment'\nexit {code}\n")).unwrap();
+    std::fs::write(
+        &p,
+        format!("#!/bin/sh\necho '<!-- equiv-review -->'\necho 'fake comment'\nexit {code}\n"),
+    )
+    .unwrap();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -29,8 +36,15 @@ fn fake_bin(d: &Path, code: u8) -> PathBuf {
 /// A pull_request event file carrying `labels`.
 fn event(d: &Path, labels: &[&str]) -> PathBuf {
     let p = d.join(format!("event-{}.json", labels.join("_")));
-    let ls: Vec<String> = labels.iter().map(|l| format!("{{\"name\":\"{l}\"}}")).collect();
-    std::fs::write(&p, format!("{{\"pull_request\":{{\"labels\":[{}]}}}}", ls.join(","))).unwrap();
+    let ls: Vec<String> = labels
+        .iter()
+        .map(|l| format!("{{\"name\":\"{l}\"}}"))
+        .collect();
+    std::fs::write(
+        &p,
+        format!("{{\"pull_request\":{{\"labels\":[{}]}}}}", ls.join(",")),
+    )
+    .unwrap();
     p
 }
 
@@ -68,30 +82,89 @@ fn run(name: &str, code: u8, r: Run) -> (i32, String) {
         c.env("GITHUB_EVENT_PATH", event(&d, ls));
     }
     let out = c.output().unwrap();
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
     (out.status.code().unwrap_or(-1), text)
 }
 
 #[test]
 fn auto_mode_reports_a_divergence_without_blocking_by_default() {
-    let (code, text) = run("auto", 1, Run { auto: "true", fail: None, only_label: None, labels: None, manifest: false });
-    assert_eq!(code, 0, "auto-detect without declared intent must not block:\n{text}");
-    assert!(text.contains("fake comment"), "the comment is still posted:\n{text}");
-    assert!(text.contains("not blocking"), "the notice says it did not block:\n{text}");
+    let (code, text) = run(
+        "auto",
+        1,
+        Run {
+            auto: "true",
+            fail: None,
+            only_label: None,
+            labels: None,
+            manifest: false,
+        },
+    );
+    assert_eq!(
+        code, 0,
+        "auto-detect without declared intent must not block:\n{text}"
+    );
+    assert!(
+        text.contains("fake comment"),
+        "the comment is still posted:\n{text}"
+    );
+    assert!(
+        text.contains("not blocking"),
+        "the notice says it did not block:\n{text}"
+    );
 }
 
 #[test]
 fn manifest_mode_blocks_a_divergence_by_default() {
-    let (code, text) = run("manifest", 1, Run { auto: "false", fail: None, only_label: None, labels: None, manifest: true });
-    assert_eq!(code, 1, "listed functions declare intent; a divergence must block:\n{text}");
+    let (code, text) = run(
+        "manifest",
+        1,
+        Run {
+            auto: "false",
+            fail: None,
+            only_label: None,
+            labels: None,
+            manifest: true,
+        },
+    );
+    assert_eq!(
+        code, 1,
+        "listed functions declare intent; a divergence must block:\n{text}"
+    );
 }
 
 #[test]
 fn explicit_fail_on_divergence_wins_in_both_modes() {
-    let (code, text) = run("auto_true", 1, Run { auto: "true", fail: Some("true"), only_label: None, labels: None, manifest: false });
+    let (code, text) = run(
+        "auto_true",
+        1,
+        Run {
+            auto: "true",
+            fail: Some("true"),
+            only_label: None,
+            labels: None,
+            manifest: false,
+        },
+    );
     assert_eq!(code, 1, "explicit true blocks in auto mode:\n{text}");
-    let (code, text) = run("man_false", 1, Run { auto: "false", fail: Some("false"), only_label: None, labels: None, manifest: true });
-    assert_eq!(code, 0, "explicit false does not block in manifest mode:\n{text}");
+    let (code, text) = run(
+        "man_false",
+        1,
+        Run {
+            auto: "false",
+            fail: Some("false"),
+            only_label: None,
+            labels: None,
+            manifest: true,
+        },
+    );
+    assert_eq!(
+        code, 0,
+        "explicit false does not block in manifest mode:\n{text}"
+    );
 }
 
 #[test]
@@ -99,23 +172,47 @@ fn only_label_skips_unlabelled_prs_and_blocks_labelled_ones() {
     let (code, text) = run(
         "unlabelled",
         1,
-        Run { auto: "true", fail: None, only_label: Some("refactor"), labels: Some(&["feature"]), manifest: false },
+        Run {
+            auto: "true",
+            fail: None,
+            only_label: Some("refactor"),
+            labels: Some(&["feature"]),
+            manifest: false,
+        },
     );
     assert_eq!(code, 0, "an unlabelled PR is skipped:\n{text}");
     assert!(text.contains("skipping"), "{text}");
-    assert!(!text.contains("fake comment"), "the review must not run on an unlabelled PR:\n{text}");
+    assert!(
+        !text.contains("fake comment"),
+        "the review must not run on an unlabelled PR:\n{text}"
+    );
 
     let (code, text) = run(
         "labelled",
         1,
-        Run { auto: "true", fail: None, only_label: Some("refactor"), labels: Some(&["refactor"]), manifest: false },
+        Run {
+            auto: "true",
+            fail: None,
+            only_label: Some("refactor"),
+            labels: Some(&["refactor"]),
+            manifest: false,
+        },
     );
-    assert_eq!(code, 1, "a labelled PR declares intent; a divergence must block:\n{text}");
+    assert_eq!(
+        code, 1,
+        "a labelled PR declares intent; a divergence must block:\n{text}"
+    );
 
     let (code, text) = run(
         "noevent",
         1,
-        Run { auto: "true", fail: None, only_label: Some("refactor"), labels: None, manifest: false },
+        Run {
+            auto: "true",
+            fail: None,
+            only_label: Some("refactor"),
+            labels: None,
+            manifest: false,
+        },
     );
     assert_eq!(code, 0, "no event file means no label, so skip:\n{text}");
     assert!(text.contains("skipping"), "{text}");
@@ -123,6 +220,16 @@ fn only_label_skips_unlabelled_prs_and_blocks_labelled_ones() {
 
 #[test]
 fn a_run_that_did_not_happen_still_fails_whatever_the_intent() {
-    let (code, text) = run("err", 3, Run { auto: "true", fail: None, only_label: None, labels: None, manifest: false });
+    let (code, text) = run(
+        "err",
+        3,
+        Run {
+            auto: "true",
+            fail: None,
+            only_label: None,
+            labels: None,
+            manifest: false,
+        },
+    );
     assert_eq!(code, 3, "exit 3 is never green:\n{text}");
 }

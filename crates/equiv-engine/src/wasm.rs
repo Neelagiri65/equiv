@@ -49,7 +49,10 @@ fn core_type(t: wasmparser::ValType) -> Option<equiv_core::ast::ValType> {
 }
 
 /// How a contract writes a signature, for messages.
-pub fn sig_text(params: &[equiv_core::ast::ValType], results: &[equiv_core::ast::ValType]) -> String {
+pub fn sig_text(
+    params: &[equiv_core::ast::ValType],
+    results: &[equiv_core::ast::ValType],
+) -> String {
     use equiv_core::ast::ValType as V;
     let name = |t: &V| match t {
         V::I32 => "i32",
@@ -101,7 +104,9 @@ pub fn analyze(bytes: &[u8]) -> Result<ModuleFacts, WasmError> {
                                     ts.iter().map(|t| core_type(*t)).collect::<Option<Vec<_>>>()
                                 };
                                 match (conv(ft.params()), conv(ft.results())) {
-                                    (Some(params), Some(results)) => Some(FuncSig { params, results }),
+                                    (Some(params), Some(results)) => {
+                                        Some(FuncSig { params, results })
+                                    }
                                     _ => None,
                                 }
                             }
@@ -193,12 +198,17 @@ pub fn signature_problem(
     facts: &ModuleFacts,
     target: &equiv_core::ast::Target,
 ) -> Option<(equiv_core::UnknownReason, String)> {
-    use equiv_core::ast::ValType as V;
     use equiv_core::UnknownReason as R;
+    use equiv_core::ast::ValType as V;
     let declared = sig_text(&target.params, &target.results);
     let name = &target.name;
     match facts.export_sig(name) {
-        None => return Some((R::IllFormedExpr, format!("the artifact exports no function named `{name}`"))),
+        None => {
+            return Some((
+                R::IllFormedExpr,
+                format!("the artifact exports no function named `{name}`"),
+            ));
+        }
         Some(None) => {
             return Some((
                 R::IllFormedExpr,
@@ -206,7 +216,7 @@ pub fn signature_problem(
                     "the contract declares `{name}` as {declared} but the artifact's export uses types a \
                      contract cannot name"
                 ),
-            ))
+            ));
         }
         Some(Some(s)) if s.params != target.params || s.results != target.results => {
             return Some((
@@ -215,7 +225,7 @@ pub fn signature_problem(
                     "the contract declares `{name}` as {declared} but the artifact exports it as {}",
                     sig_text(&s.params, &s.results)
                 ),
-            ))
+            ));
         }
         Some(Some(_)) => {}
     }
@@ -223,7 +233,9 @@ pub fn signature_problem(
     if !integer(&target.params) || !integer(&target.results) {
         return Some((
             R::UnsupportedFeature,
-            format!("`{name}` is {declared}: only i32 and i64 parameters and results are checked by this version"),
+            format!(
+                "`{name}` is {declared}: only i32 and i64 parameters and results are checked by this version"
+            ),
         ));
     }
     None

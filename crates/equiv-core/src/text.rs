@@ -55,7 +55,9 @@ fn lex(src: &str) -> Result<Vec<SExp>, TextError> {
             }
             ')' => {
                 chars.next();
-                let done = stack.pop().ok_or_else(|| TextError::Lex("unbalanced )".into()))?;
+                let done = stack
+                    .pop()
+                    .ok_or_else(|| TextError::Lex("unbalanced )".into()))?;
                 let top = stack
                     .last_mut()
                     .ok_or_else(|| TextError::Lex("unbalanced )".into()))?;
@@ -93,11 +95,12 @@ fn lex(src: &str) -> Result<Vec<SExp>, TextError> {
 }
 
 fn parse_uint(atom: &str) -> Result<u64, TextError> {
-    let (digits, radix) = if let Some(h) = atom.strip_prefix("0x").or_else(|| atom.strip_prefix("#x")) {
-        (h, 16)
-    } else {
-        (atom, 10)
-    };
+    let (digits, radix) =
+        if let Some(h) = atom.strip_prefix("0x").or_else(|| atom.strip_prefix("#x")) {
+            (h, 16)
+        } else {
+            (atom, 10)
+        };
     u64::from_str_radix(digits, radix).map_err(|_| TextError::Parse(format!("bad number `{atom}`")))
 }
 
@@ -195,7 +198,9 @@ fn parse_expr(s: &SExp, ctx: &Ctx) -> Result<Expr, TextError> {
         SExp::Atom(a) if a == "result" => Ok(Expr::Result),
         SExp::Atom(a) if a == "idx" => Ok(Expr::Idx),
         SExp::Atom(a) if a.starts_with('$') => ctx.arg(a),
-        SExp::Atom(a) => perr(format!("unexpected atom `{a}` (literals must be (c32 N) or (c64 N))")),
+        SExp::Atom(a) => perr(format!(
+            "unexpected atom `{a}` (literals must be (c32 N) or (c64 N))"
+        )),
         SExp::Str(_) => perr("unexpected string in expression"),
         SExp::List(items) => {
             let head = match items.first() {
@@ -208,7 +213,10 @@ fn parse_expr(s: &SExp, ctx: &Ctx) -> Result<Expr, TextError> {
                 if args.len() == n {
                     Ok(())
                 } else {
-                    perr(format!("`{head}` expects {n} argument(s), got {}", args.len()))
+                    perr(format!(
+                        "`{head}` expects {n} argument(s), got {}",
+                        args.len()
+                    ))
                 }
             };
             if let Some(o) = bv_op(head) {
@@ -305,8 +313,9 @@ fn parse_expr(s: &SExp, ctx: &Ctx) -> Result<Expr, TextError> {
                     let k = match &args[0] {
                         SExp::Atom(a) => {
                             let n = parse_uint(a)?;
-                            u32::try_from(n)
-                                .map_err(|_| TextError::Parse(format!("forall_b bound too large: {n}")))?
+                            u32::try_from(n).map_err(|_| {
+                                TextError::Parse(format!("forall_b bound too large: {n}"))
+                            })?
                         }
                         _ => return perr("forall_b expects a literal bound"),
                     };
@@ -378,7 +387,14 @@ fn parse_target(s: &SExp) -> Result<(Target, Vec<String>), TextError> {
             _ => return perr("expected (param $name type) or (result type)"),
         }
     }
-    Ok((Target { name, params, results }, param_names))
+    Ok((
+        Target {
+            name,
+            params,
+            results,
+        },
+        param_names,
+    ))
 }
 
 fn parse_assume(items: &[SExp]) -> Result<Vec<AssumeFlag>, TextError> {
@@ -527,7 +543,9 @@ pub fn parse_contract(src: &str) -> Result<Contract, TextError> {
                 if citems.len() != 2 {
                     return perr(format!("`{head}` expects exactly one expression"));
                 }
-                let ctx = Ctx { params: &param_names };
+                let ctx = Ctx {
+                    params: &param_names,
+                };
                 let e = parse_expr(&citems[1], &ctx)?;
                 if head == "pre" {
                     pre = Some(e);
@@ -536,7 +554,9 @@ pub fn parse_contract(src: &str) -> Result<Contract, TextError> {
                 }
             }
             "frame" => {
-                let ctx = Ctx { params: &param_names };
+                let ctx = Ctx {
+                    params: &param_names,
+                };
                 frame = Some(
                     citems[1..]
                         .iter()
@@ -545,7 +565,9 @@ pub fn parse_contract(src: &str) -> Result<Contract, TextError> {
                 );
             }
             "refines" => {
-                let ctx = Ctx { params: &param_names };
+                let ctx = Ctx {
+                    params: &param_names,
+                };
                 refines_clause = Some(parse_refines(&citems[1..], &ctx)?);
             }
             other => return perr(format!("unknown clause `{other}`")),

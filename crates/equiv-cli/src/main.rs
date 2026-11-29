@@ -41,13 +41,17 @@ fn from_hex(s: &str) -> Result<Vec<u8>, String> {
 fn step_budget(flag: Option<&str>) -> Result<u64, String> {
     let raw = match flag {
         Some(v) => Some(v.to_string()),
-        None => std::env::var("EQUIV_BUDGET").ok().filter(|v| !v.trim().is_empty()),
+        None => std::env::var("EQUIV_BUDGET")
+            .ok()
+            .filter(|v| !v.trim().is_empty()),
     };
     match raw {
         None => Ok(equiv_review::DEFAULT_BUDGET),
         Some(v) => match v.trim().parse::<u64>() {
             Ok(n) if n > 0 => Ok(n),
-            _ => Err(format!("--budget (or EQUIV_BUDGET) must be a whole number of steps above 0, got `{v}`")),
+            _ => Err(format!(
+                "--budget (or EQUIV_BUDGET) must be a whole number of steps above 0, got `{v}`"
+            )),
         },
     }
 }
@@ -55,7 +59,10 @@ fn step_budget(flag: Option<&str>) -> Result<u64, String> {
 /// The value of `--budget` in raw arguments, before the strict parse (which
 /// then rejects a `--budget` with nothing after it).
 fn budget_flag(args: &[String]) -> Option<&str> {
-    args.iter().position(|a| a == "--budget").and_then(|i| args.get(i + 1)).map(String::as_str)
+    args.iter()
+        .position(|a| a == "--budget")
+        .and_then(|i| args.get(i + 1))
+        .map(String::as_str)
 }
 
 /// The signing key in $EQUIV_SIGNING_KEY, for a run that was asked to sign.
@@ -64,7 +71,8 @@ fn signing_key() -> Result<equiv_core::SigningKey, String> {
         .ok()
         .filter(|s| !s.trim().is_empty())
         .ok_or("--sign needs $EQUIV_SIGNING_KEY (64 hex chars); nothing was run")?;
-    equiv_core::SigningKey::from_hex(&seed).map_err(|e| format!("bad EQUIV_SIGNING_KEY: {e:?}; nothing was run"))
+    equiv_core::SigningKey::from_hex(&seed)
+        .map_err(|e| format!("bad EQUIV_SIGNING_KEY: {e:?}; nothing was run"))
 }
 
 fn safety_seconds() -> Result<u64, String> {
@@ -72,7 +80,9 @@ fn safety_seconds() -> Result<u64, String> {
         Err(_) => Ok(equiv_review::DEFAULT_SAFETY_SECONDS),
         Ok(v) => match v.trim().parse::<u64>() {
             Ok(n) if n > 0 => Ok(n),
-            _ => Err(format!("EQUIV_SAFETY_SECONDS must be a whole number of seconds above 0, got `{v}`")),
+            _ => Err(format!(
+                "EQUIV_SAFETY_SECONDS must be a whole number of seconds above 0, got `{v}`"
+            )),
         },
     }
 }
@@ -92,7 +102,12 @@ fn forward_interrupts() {
     }
     for sig in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
         // SAFETY: installing a handler that only makes async-signal-safe calls.
-        unsafe { libc::signal(sig, on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t) };
+        unsafe {
+            libc::signal(
+                sig,
+                on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t,
+            )
+        };
     }
 }
 
@@ -103,10 +118,13 @@ fn interpreter(flag: &str, raw: &str) -> Result<std::path::PathBuf, String> {
     let found = if given.components().count() > 1 || given.is_absolute() {
         given.is_file()
     } else {
-        std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(&given).is_file()))
+        std::env::var_os("PATH")
+            .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(&given).is_file()))
     };
     if !found {
-        return Err(format!("review: {flag} {raw}: no such interpreter; nothing was run"));
+        return Err(format!(
+            "review: {flag} {raw}: no such interpreter; nothing was run"
+        ));
     }
     Ok(given)
 }
@@ -252,7 +270,9 @@ EXIT CODES (frozen): 0 pass · 1 counterexample · 2 unknown · 3 invalid input
 fn run() -> Result<u8, String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Asked-for help is not an error. (No arguments at all still is.)
-    if args.iter().any(|a| a == "--help" || a == "-h") || args.first().map(String::as_str) == Some("help") {
+    if args.iter().any(|a| a == "--help" || a == "-h")
+        || args.first().map(String::as_str) == Some("help")
+    {
         println!("{}", usage());
         return Ok(0);
     }
@@ -284,30 +304,34 @@ fn run() -> Result<u8, String> {
             let hexstr = match a.pos.as_slice() {
                 [h] => h,
                 [] => return Err("verify-receipt: missing signed-receipt hex".into()),
-                [_, extra, ..] => return Err(format!("verify-receipt: unexpected argument `{extra}`")),
+                [_, extra, ..] => {
+                    return Err(format!("verify-receipt: unexpected argument `{extra}`"));
+                }
             };
-            let pinned = match a.value("--signer") {
-                Some(s) => Some(
-                    from_hex(s)
-                        .ok()
-                        .filter(|b| b.len() == 32)
-                        .ok_or("verify-receipt: --signer must be a public key of 64 hex characters")?,
-                ),
-                None => None,
-            };
-            let bytes = from_hex(hexstr).map_err(|e| format!("verify-receipt: the signed receipt is {e}"))?;
+            let pinned =
+                match a.value("--signer") {
+                    Some(s) => Some(from_hex(s).ok().filter(|b| b.len() == 32).ok_or(
+                        "verify-receipt: --signer must be a public key of 64 hex characters",
+                    )?),
+                    None => None,
+                };
+            let bytes = from_hex(hexstr)
+                .map_err(|e| format!("verify-receipt: the signed receipt is {e}"))?;
             let sr = equiv_core::SignedReceipt::from_bytes(&bytes)
                 .map_err(|e| format!("not a signed receipt: {e:?}"))?;
             // A signature over bytes that are not a receipt says nothing
             // about any review, whoever made it.
-            let view = receipt_view::decode(&sr.receipt).map_err(|e| format!("not an equiv receipt: {e}"))?;
+            let view = receipt_view::decode(&sr.receipt)
+                .map_err(|e| format!("not an equiv receipt: {e}"))?;
             if !sr.verify() {
                 println!("INVALID signature");
                 return Ok(1);
             }
             match &pinned {
                 Some(want) if want.as_slice() != sr.public_key.as_slice() => {
-                    println!("SIGNER MISMATCH: the signature is by a different key than the one given with --signer");
+                    println!(
+                        "SIGNER MISMATCH: the signature is by a different key than the one given with --signer"
+                    );
                     println!("signer:     {}", hex(&sr.public_key));
                     println!("expected:   {}", hex(want));
                     return Ok(1);
@@ -335,12 +359,25 @@ fn run() -> Result<u8, String> {
             Ok(0)
         }
         Some("review") => {
-            use equiv_review::{review_with_inputs, ReviewSpec, ReviewVerdict};
+            use equiv_review::{ReviewSpec, ReviewVerdict, review_with_inputs};
             let a = args::parse(
                 "review",
                 &args[1..],
-                &["--sign", "--all", "--errors-agree", "--same-host", "--types-hinted"],
-                &["--inputs-from", "--inputs-file", "--budget", "--reference-python", "--candidate-python", "--versions-of"],
+                &[
+                    "--sign",
+                    "--all",
+                    "--errors-agree",
+                    "--same-host",
+                    "--types-hinted",
+                ],
+                &[
+                    "--inputs-from",
+                    "--inputs-file",
+                    "--budget",
+                    "--reference-python",
+                    "--candidate-python",
+                    "--versions-of",
+                ],
             )?;
             let safety = safety_seconds()?;
             // --inputs-file <path> (DECISIONS #39): the caller supplies every
@@ -349,8 +386,12 @@ fn run() -> Result<u8, String> {
             let given = match a.value("--inputs-file") {
                 None => None,
                 Some(path) => {
-                    let bytes = std::fs::read(path).map_err(|e| format!("review: cannot read --inputs-file {path}: {e}"))?;
-                    Some(equiv_review::given::parse(&bytes).map_err(|e| format!("review: {e}; nothing was run"))?)
+                    let bytes = std::fs::read(path)
+                        .map_err(|e| format!("review: cannot read --inputs-file {path}: {e}"))?;
+                    Some(
+                        equiv_review::given::parse(&bytes)
+                            .map_err(|e| format!("review: {e}; nothing was run"))?,
+                    )
                 }
             };
             let budget = step_budget(a.value("--budget"))?;
@@ -360,13 +401,18 @@ fn run() -> Result<u8, String> {
             let hinted = a.has("--types-hinted");
             // --inputs-from <file|dir>, repeatable: harvest literal call
             // inputs from those Python files (0.17.0).
-            let inputs_from: Vec<std::path::PathBuf> =
-                a.values("--inputs-from").into_iter().map(std::path::PathBuf::from).collect();
+            let inputs_from: Vec<std::path::PathBuf> = a
+                .values("--inputs-from")
+                .into_iter()
+                .map(std::path::PathBuf::from)
+                .collect();
             let pos = &a.pos;
             let cand = pos.first().ok_or("review: missing candidate .py")?;
             let refr = pos.get(1).ok_or("review: missing reference .py")?;
             let func = pos.get(2).ok_or("review: missing function name")?;
-            let sig = pos.get(3).ok_or("review: missing signature (e.g. int,int)")?;
+            let sig = pos
+                .get(3)
+                .ok_or("review: missing signature (e.g. int,int)")?;
             if let Some(g) = &given {
                 if sig.as_str() != "-" {
                     return Err("review: with --inputs-file the signature is `-` (the file states every input's values)".into());
@@ -398,12 +444,25 @@ fn run() -> Result<u8, String> {
             }
             // The key is checked before anything runs: a run that is going to
             // fail must not print a verdict first.
-            let key = if a.has("--sign") { Some(signing_key()?) } else { None };
+            let key = if a.has("--sign") {
+                Some(signing_key()?)
+            } else {
+                None
+            };
             // Two environments: an interpreter per side and the distributions
             // each side must report. Only these flags select an interpreter.
-            let sides = if a.has("--reference-python") || a.has("--candidate-python") || a.has("--versions-of") {
-                let reference_python = a.value("--reference-python").map(|v| interpreter("--reference-python", v)).transpose()?;
-                let candidate_python = a.value("--candidate-python").map(|v| interpreter("--candidate-python", v)).transpose()?;
+            let sides = if a.has("--reference-python")
+                || a.has("--candidate-python")
+                || a.has("--versions-of")
+            {
+                let reference_python = a
+                    .value("--reference-python")
+                    .map(|v| interpreter("--reference-python", v))
+                    .transpose()?;
+                let candidate_python = a
+                    .value("--candidate-python")
+                    .map(|v| interpreter("--candidate-python", v))
+                    .transpose()?;
                 let per_side = reference_python.is_some() || candidate_python.is_some();
                 if per_side && std::env::var_os("PYTHONPATH").is_some_and(|v| !v.is_empty()) {
                     return Err("review: PYTHONPATH is set and a per-side interpreter was given; PYTHONPATH would put the same \
@@ -411,17 +470,30 @@ fn run() -> Result<u8, String> {
                         .into());
                 }
                 let mut versions_of: Vec<String> = Vec::new();
-                for name in a.values("--versions-of").into_iter().flat_map(|v| v.split(',')).map(str::trim) {
-                    let ok = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+                for name in a
+                    .values("--versions-of")
+                    .into_iter()
+                    .flat_map(|v| v.split(','))
+                    .map(str::trim)
+                {
+                    let ok = !name.is_empty()
+                        && name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
                     if !ok {
-                        return Err(format!("review: --versions-of takes distribution names separated by commas, got `{name}`"));
+                        return Err(format!(
+                            "review: --versions-of takes distribution names separated by commas, got `{name}`"
+                        ));
                     }
                     if !versions_of.iter().any(|n| n == name) {
                         versions_of.push(name.to_string());
                     }
                 }
                 if same_host && per_side {
-                    let minors = (equiv_review::python_minor(reference_python.as_deref()), equiv_review::python_minor(candidate_python.as_deref()));
+                    let minors = (
+                        equiv_review::python_minor(reference_python.as_deref()),
+                        equiv_review::python_minor(candidate_python.as_deref()),
+                    );
                     if let (Some(r), Some(c)) = &minors {
                         if r != c {
                             return Err(format!(
@@ -431,24 +503,53 @@ fn run() -> Result<u8, String> {
                         }
                     }
                 }
-                Some(equiv_review::Sides { reference_python, candidate_python, versions_of })
+                Some(equiv_review::Sides {
+                    reference_python,
+                    candidate_python,
+                    versions_of,
+                })
             } else {
                 None
             };
-            let (arg_types, domains) = if given.is_some() { (Vec::new(), Vec::new()) } else { pr::parse_sig(sig)? };
-            let spec = ReviewSpec { func: func.to_string(), args: arg_types, n, seed, budget, errors_agree, domains, same_host, hinted };
+            let (arg_types, domains) = if given.is_some() {
+                (Vec::new(), Vec::new())
+            } else {
+                pr::parse_sig(sig)?
+            };
+            let spec = ReviewSpec {
+                func: func.to_string(),
+                args: arg_types,
+                n,
+                seed,
+                budget,
+                errors_agree,
+                domains,
+                same_host,
+                hinted,
+            };
             let harvested: Vec<equiv_review::Slots> = if inputs_from.is_empty() {
                 Vec::new()
             } else {
                 let files = equiv_review::harvest::expand_paths(&inputs_from);
-                let wanted = vec![(spec.func.clone(), std::path::PathBuf::from(cand), spec.args.clone())];
-                equiv_review::harvest::harvest(&wanted, &files).pop().unwrap_or_default()
+                let wanted = vec![(
+                    spec.func.clone(),
+                    std::path::PathBuf::from(cand),
+                    spec.args.clone(),
+                )];
+                equiv_review::harvest::harvest(&wanted, &files)
+                    .pop()
+                    .unwrap_or_default()
             };
             let (cand_path, ref_path) = (std::path::Path::new(cand), std::path::Path::new(refr));
             let outcome = match (&given, &sides) {
-                (Some(g), s) => equiv_review::review_given(cand_path, ref_path, &spec, g, safety, s.as_ref()),
-                (None, Some(s)) => equiv_review::review_with_sides(cand_path, ref_path, &spec, &harvested, safety, s),
-                (None, None) => review_with_inputs(cand_path, ref_path, &spec, &harvested, safety).map_err(equiv_review::NoReceipt::Stopped),
+                (Some(g), s) => {
+                    equiv_review::review_given(cand_path, ref_path, &spec, g, safety, s.as_ref())
+                }
+                (None, Some(s)) => equiv_review::review_with_sides(
+                    cand_path, ref_path, &spec, &harvested, safety, s,
+                ),
+                (None, None) => review_with_inputs(cand_path, ref_path, &spec, &harvested, safety)
+                    .map_err(equiv_review::NoReceipt::Stopped),
             };
             let r = match outcome {
                 Ok(r) => r,
@@ -462,21 +563,35 @@ fn run() -> Result<u8, String> {
             };
             match &r.verdict {
                 ReviewVerdict::Equivalent { n, not_judged } => {
-                    let what = if given.is_some() { "given inputs".to_string() } else { format!("generated inputs (seed {seed})") };
+                    let what = if given.is_some() {
+                        "given inputs".to_string()
+                    } else {
+                        format!("generated inputs (seed {seed})")
+                    };
                     println!(
                         "EQUIVALENT: agreed on all {n} {what}{}{}",
                         equiv_review::not_judged_note(*not_judged),
-                        equiv_review::thin_note(&r).map(|t| format!("; {t}")).unwrap_or_default()
+                        equiv_review::thin_note(&r)
+                            .map(|t| format!("; {t}"))
+                            .unwrap_or_default()
                     );
                 }
-                ReviewVerdict::Counterexample { input, candidate, reference, .. } => {
+                ReviewVerdict::Counterexample {
+                    input,
+                    candidate,
+                    reference,
+                    ..
+                } => {
                     println!("COUNTEREXAMPLE at input {input}");
                     println!("  candidate -> {candidate}");
                     println!("  reference -> {reference}");
                     println!("{}", equiv_review::disagreements_note(&r.verdict));
                     if want_all {
                         for d in &r.disagreements {
-                            println!("  at {}: candidate -> {}, reference -> {}", d.input, d.candidate, d.reference);
+                            println!(
+                                "  at {}: candidate -> {}, reference -> {}",
+                                d.input, d.candidate, d.reference
+                            );
                         }
                     }
                 }
@@ -487,19 +602,29 @@ fn run() -> Result<u8, String> {
             if let Some(s) = &r.sides {
                 println!("reference: {}", s.reference);
                 println!("candidate: {}", s.candidate);
-                println!("sides: each line is what that side reported from inside its own process; equiv installed nothing");
+                println!(
+                    "sides: each line is what that side reported from inside its own process; equiv installed nothing"
+                );
             }
             for note in &r.side_notes {
                 println!("{note}");
             }
             if !r.domains.is_empty() {
-                println!("domains: {} (inputs generated only inside these; a pass says nothing outside them)", r.domains);
+                println!(
+                    "domains: {} (inputs generated only inside these; a pass says nothing outside them)",
+                    r.domains
+                );
             }
             if same_host {
-                println!("tier: {} (same host only: floats compared on this machine; another machine or maths library may give a different verdict)", r.tier);
+                println!(
+                    "tier: {} (same host only: floats compared on this machine; another machine or maths library may give a different verdict)",
+                    r.tier
+                );
             }
             if errors_agree {
-                println!("mode: errors agree (both sides raising counts as agreement, whatever the exception class)");
+                println!(
+                    "mode: errors agree (both sides raising counts as agreement, whatever the exception class)"
+                );
             }
             if hinted {
                 println!(
@@ -525,7 +650,11 @@ fn run() -> Result<u8, String> {
             if let Some(i) = args.iter().position(|a| a == "-o") {
                 let out = args.get(i + 1).ok_or("fmt: -o needs a path")?;
                 std::fs::write(out, &bytes).map_err(|e| format!("{out}: {e}"))?;
-                eprintln!("wrote {} bytes, sha256 {}", bytes.len(), hex(&equiv_core::contract_sha256(&c)));
+                eprintln!(
+                    "wrote {} bytes, sha256 {}",
+                    bytes.len(),
+                    hex(&equiv_core::contract_sha256(&c))
+                );
             } else {
                 println!("{}", hex(&bytes));
             }
@@ -551,7 +680,9 @@ fn run() -> Result<u8, String> {
         Some("check") => {
             let a = args::parse("check", &args[1..], &[], &["--reference"])?;
             let [artifact_path, contract_path] = a.pos.as_slice() else {
-                return Err("check: expected <artifact.wasm> <contract> [--reference <ref.wasm>]".into());
+                return Err(
+                    "check: expected <artifact.wasm> <contract> [--reference <ref.wasm>]".into(),
+                );
             };
             let artifact =
                 std::fs::read(artifact_path).map_err(|e| format!("{artifact_path}: {e}"))?;
@@ -562,7 +693,7 @@ fn run() -> Result<u8, String> {
                 Some(p) if c.refines.is_none() => {
                     return Err(format!(
                         "check: --reference {p} was given but the contract has no refines clause to compare it against"
-                    ))
+                    ));
                 }
                 Some(p) => Some(std::fs::read(p).map_err(|e| format!("{p}: {e}"))?),
                 None => None,

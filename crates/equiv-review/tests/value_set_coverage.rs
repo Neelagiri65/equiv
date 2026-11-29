@@ -3,7 +3,7 @@
 //! read "agreed on all N generated inputs". A list is now judged completely up
 //! to a large cap, and above it the receipt says how many values were tried.
 //! Written before the change (holdout).
-use equiv_review::{review, ArgType, ReviewSpec, ReviewVerdict, DEFAULT_BUDGET};
+use equiv_review::{ArgType, DEFAULT_BUDGET, ReviewSpec, ReviewVerdict, review};
 use std::path::{Path, PathBuf};
 
 fn dir(name: &str) -> PathBuf {
@@ -20,7 +20,17 @@ fn write(d: &Path, f: &str, body: &str) -> PathBuf {
 
 fn spec(sig: &str) -> ReviewSpec {
     let (t, dm) = ArgType::parse_domain(sig).unwrap();
-    ReviewSpec { func: "f".into(), args: vec![t], n: 50, seed: 1, budget: DEFAULT_BUDGET, errors_agree: false, domains: vec![dm], same_host: false, hinted: false }
+    ReviewSpec {
+        func: "f".into(),
+        args: vec![t],
+        n: 50,
+        seed: 1,
+        budget: DEFAULT_BUDGET,
+        errors_agree: false,
+        domains: vec![dm],
+        same_host: false,
+        hinted: false,
+    }
 }
 
 #[test]
@@ -36,13 +46,23 @@ fn a_6000_name_list_is_judged_completely() {
         ReviewVerdict::Equivalent { n, .. } => assert!(n >= 6000, "judged {n} of 6000 names"),
         v => panic!("{v:?}"),
     }
-    assert!(!all.domains.contains("tried"), "complete coverage needs no sampling note: {}", all.domains);
+    assert!(
+        !all.domains.contains("tried"),
+        "complete coverage needs no sampling note: {}",
+        all.domains
+    );
     // Several positions, none named by a literal.
     for k in [1, 2047, 3001, 4999, 5998] {
-        let c = write(&d, &format!("c{k}.py"), &format!("def f(s):\n    return 1 if s == 'n' + str({k} + 0) else 0\n"));
+        let c = write(
+            &d,
+            &format!("c{k}.py"),
+            &format!("def f(s):\n    return 1 if s == 'n' + str({k} + 0) else 0\n"),
+        );
         let rec = review(&c, &r, &spec("str[in names.NAMES]")).expect("no safety stop");
         match rec.verdict {
-            ReviewVerdict::Counterexample { input, .. } => assert!(input.contains(&format!("n{k}")), "{k}: {input}"),
+            ReviewVerdict::Counterexample { input, .. } => {
+                assert!(input.contains(&format!("n{k}")), "{k}: {input}")
+            }
             v => panic!("{k}: {v:?}"),
         }
     }
@@ -51,12 +71,27 @@ fn a_6000_name_list_is_judged_completely() {
 #[test]
 fn a_list_above_the_cap_says_it_was_sampled() {
     let d = dir("big");
-    write(&d, "names.py", "NAMES = ['n%d' % i for i in range(100500)]\n");
+    write(
+        &d,
+        "names.py",
+        "NAMES = ['n%d' % i for i in range(100500)]\n",
+    );
     let c = write(&d, "c.py", "def f(s):\n    return len(s)\n");
     let r = write(&d, "r.py", "def f(s):\n    return len(s)\n");
     let rec = review(&c, &r, &spec("str[in names.NAMES]")).expect("no safety stop");
-    assert!(matches!(rec.verdict, ReviewVerdict::Equivalent { .. }), "{:?}", rec.verdict);
-    assert!(rec.domains.contains("100500 values") && rec.domains.contains("tried"), "{}", rec.domains);
+    assert!(
+        matches!(rec.verdict, ReviewVerdict::Equivalent { .. }),
+        "{:?}",
+        rec.verdict
+    );
+    assert!(
+        rec.domains.contains("100500 values") && rec.domains.contains("tried"),
+        "{}",
+        rec.domains
+    );
     let note = equiv_review::provenance_note(&rec);
-    assert!(note.contains("tried"), "the provenance (CLI and PR comment) says so: {note}");
+    assert!(
+        note.contains("tried"),
+        "the provenance (CLI and PR comment) says so: {note}"
+    );
 }
