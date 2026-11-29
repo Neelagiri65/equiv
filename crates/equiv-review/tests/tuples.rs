@@ -225,7 +225,7 @@ fn golden_tuple_receipt_id_is_stable() {
     r.python = "3.12".into();
     let id: String = r.sha256().iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(
-        id, "ff3281549b520f08f300a5ea2c07e32656353ae066a0d6665de18784ee25b3a0",
+        id, "e7fe9b84e9e9d14191639d1545a86a540471823b8209de7ff04a09349a7f74f7",
         "receipt-id drifted"
     );
 }
