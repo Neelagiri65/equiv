@@ -146,7 +146,7 @@ feature so it is never oversold.
 
 ## Release binaries
 
-This section is about the `equiv` program itself, not about receipts. From the first release after 30 Nov 2026, each
+This section is about the `equiv` program itself, not about receipts. From v0.33.1 (29 Nov 2026), each
 release carries two extra things, made by cargo-dist in `.github/workflows/release.yml`:
 
 - **Build provenance.** Each archive has a GitHub artifact attestation: a Sigstore-signed statement of which commit
