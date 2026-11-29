@@ -13,6 +13,7 @@
 //!   (positional, or keyword when the keyword names a parameter of `f`);
 //! - pytest `parametrize` rows, when the test body calls `f` with the
 //!   parametrized names.
+//!
 //! A call with some non-literal arguments still contributes its literal ones,
 //! one argument at a time.
 //!
@@ -340,10 +341,10 @@ fn random_name(attempt: u32) -> [u8; 16] {
     #[cfg(unix)]
     {
         use std::io::Read;
-        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-            if f.read_exact(&mut out).is_ok() {
-                return out;
-            }
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom")
+            && f.read_exact(&mut out).is_ok()
+        {
+            return out;
         }
     }
     use std::hash::{BuildHasher, Hasher};
@@ -361,7 +362,7 @@ fn random_name(attempt: u32) -> [u8; 16] {
 }
 
 fn unhex(s: &str) -> Option<String> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return None;
     }
     let bytes: Option<Vec<u8>> = (0..s.len())
@@ -467,7 +468,7 @@ mod tests {
             assert_eq!(mode & 0o077, 0, "group or others can enter: {mode:o}");
         }
         // An existing path is refused, never reused.
-        let mut again = std::fs::DirBuilder::new();
+        let again = std::fs::DirBuilder::new();
         assert!(again.create(&a.0).is_err());
         let (pa, pb) = (a.0.clone(), b.0.clone());
         std::fs::write(pa.join("x.txt"), "x").unwrap();

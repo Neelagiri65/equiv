@@ -514,8 +514,7 @@ fn a_signed_per_side_receipt_verifies_and_shows_what_each_side_ran() {
         let hex = run
             .out
             .split_whitespace()
-            .filter(|w| w.len() > 200 && w.chars().all(|ch| ch.is_ascii_hexdigit()))
-            .last()
+            .rfind(|w| w.len() > 200 && w.chars().all(|ch| ch.is_ascii_hexdigit()))
             .expect("a signed receipt")
             .to_string();
         let v = Command::new(BIN)

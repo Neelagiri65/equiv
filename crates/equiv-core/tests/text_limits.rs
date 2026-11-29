@@ -113,7 +113,8 @@ fn depth_limit_matches_the_decoder_in_every_position() {
     let t = "(target (func \"f\" (param $x i32)))";
     let h = "ab".repeat(32);
     // `nots(n, leaf)` nests n + 1 levels (the leaf is one).
-    let cases: [(&str, usize, Box<dyn Fn(&str) -> String>); 4] = [
+    type Case<'a> = (&'a str, usize, Box<dyn Fn(&str) -> String>);
+    let cases: [Case; 4] = [
         (
             "pre",
             63,

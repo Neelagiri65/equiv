@@ -59,9 +59,7 @@ fn exactly_the_given_inputs_are_judged() {
     .concat();
     let g = given::parse(text.as_bytes()).unwrap();
     let (c, r) = (wp("ok_c", CAND), wp("ok_r", REF));
-    let rec = review_given(&c, &r, &spec(), &g, 120, None)
-        .ok()
-        .expect("a receipt");
+    let rec = review_given(&c, &r, &spec(), &g, 120, None).expect("a receipt");
     match &rec.verdict {
         ReviewVerdict::Counterexample { input, .. } => assert!(input.contains("b'aa'"), "{input}"),
         v => panic!("expected a counterexample, got {v:?}"),
@@ -84,9 +82,7 @@ fn exactly_the_given_inputs_are_judged() {
             .as_bytes(),
     )
     .unwrap();
-    let rec2 = review_given(&c, &r, &spec(), &g2, 120, None)
-        .ok()
-        .expect("a receipt");
+    let rec2 = review_given(&c, &r, &spec(), &g2, 120, None).expect("a receipt");
     assert!(
         matches!(rec2.verdict, ReviewVerdict::Equivalent { n: 2, .. }),
         "{:?}",

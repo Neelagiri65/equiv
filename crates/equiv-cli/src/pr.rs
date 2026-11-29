@@ -639,11 +639,11 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
                     let mut any_gone = false;
                     if listed_at_base {
                         for path in [&cand, &refr] {
-                            if let Some(b) = show_at(&base_sha, &tree_spec(path)?) {
-                                if is_removed(path, &func, &b) {
-                                    removed.push((func.clone(), path.clone()));
-                                    any_gone = true;
-                                }
+                            if let Some(b) = show_at(&base_sha, &tree_spec(path)?)
+                                && is_removed(path, &func, &b)
+                            {
+                                removed.push((func.clone(), path.clone()));
+                                any_gone = true;
                             }
                         }
                     }
@@ -679,11 +679,12 @@ pub fn run(argv: &[String], safety: u64, budget: u64) -> Result<u8, String> {
                     // empty base and reports that there is nothing to
                     // compare with, as before.
                     let base_bytes = show_at(&base_sha, &tree_spec(&file)?);
-                    if let Some(b) = &base_bytes {
-                        if listed_at_base && is_removed(&file, &func, b) {
-                            removed.push((func, file));
-                            continue;
-                        }
+                    if let Some(b) = &base_bytes
+                        && listed_at_base
+                        && is_removed(&file, &func, b)
+                    {
+                        removed.push((func, file));
+                        continue;
                     }
                     let base_path = tmp.write(&func, &file, &base_bytes.unwrap_or_default())?;
                     checks.push(PrCheck {

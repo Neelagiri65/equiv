@@ -77,7 +77,7 @@ fn region_in_bounds(base: u32, len: u32, mem_len: usize) -> bool {
     (base as u64 + len as u64) <= mem_len as u64
 }
 
-fn region_bytes<'a>(m: &'a [u8], base: u32, len: u32) -> Result<&'a [u8], EvalError> {
+fn region_bytes(m: &[u8], base: u32, len: u32) -> Result<&[u8], EvalError> {
     if !region_in_bounds(base, len, m.len()) {
         return Err(EvalError::OutOfBounds);
     }

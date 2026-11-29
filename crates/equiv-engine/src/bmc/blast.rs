@@ -131,6 +131,8 @@ impl<'a> Blaster<'a> {
         let w = a.len();
         let stages = w.trailing_zeros() as usize; // w is 32 or 64
         let mut cur = a.to_vec();
+        // Indexing keeps the bounds check: an `amt` shorter than `stages` panics instead of being cut short.
+        #[allow(clippy::needless_range_loop)]
         for stage in 0..stages {
             let dist = 1usize << stage;
             let sel = amt[stage];

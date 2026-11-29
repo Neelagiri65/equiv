@@ -4,7 +4,7 @@
 //! like harvested inputs: running out of budget there is "not judged at this
 //! input" (counted in the receipt and printed), and the review goes on. A
 //! larger budget judges them. Written before the change (holdout).
-use equiv_review::{ArgType, DEFAULT_BUDGET, Domain, ReviewSpec, ReviewVerdict, review};
+use equiv_review::{ArgType, DEFAULT_BUDGET, ReviewSpec, ReviewVerdict, review};
 use std::path::{Path, PathBuf};
 
 fn dir(name: &str) -> PathBuf {

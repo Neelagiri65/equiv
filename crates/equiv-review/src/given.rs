@@ -46,13 +46,13 @@ pub fn parse(bytes: &[u8]) -> Result<GivenInputs, String> {
         let args = v
             .as_array()
             .ok_or_else(|| format!("inputs file line {n}: expected a JSON array of arguments"))?;
-        if let Some(a) = arity {
-            if a != args.len() {
-                return Err(format!(
-                    "inputs file line {n}: {} arguments, earlier lines have {a}",
-                    args.len()
-                ));
-            }
+        if let Some(a) = arity
+            && a != args.len()
+        {
+            return Err(format!(
+                "inputs file line {n}: {} arguments, earlier lines have {a}",
+                args.len()
+            ));
         }
         arity = Some(args.len());
         let mut case = Vec::with_capacity(args.len());
@@ -239,7 +239,7 @@ fn hashable(v: &J) -> bool {
 }
 
 fn unhex(h: &str) -> Option<Vec<u8>> {
-    if h.len() % 2 != 0 || !h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+    if !h.len().is_multiple_of(2) || !h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return None;
     }
     (0..h.len())

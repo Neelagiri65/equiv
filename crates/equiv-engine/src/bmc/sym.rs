@@ -666,10 +666,10 @@ pub fn execute(body: &FuncBody, unroll_k: u32, ar: &mut Arena) -> Result<SymResu
 
     // Merge function results: fall-through stack top + early returns.
     let mut result_arrivals: Vec<(TId, TId)> = Vec::new(); // (cond, value)
-    if let Some((c, s)) = &out.fall {
-        if body.n_results == 1 {
-            result_arrivals.push((*c, *s.stack.last().ok_or(())?));
-        }
+    if let Some((c, s)) = &out.fall
+        && body.n_results == 1
+    {
+        result_arrivals.push((*c, *s.stack.last().ok_or(())?));
     }
     for (c, vals) in &out.rets {
         if body.n_results == 1 {

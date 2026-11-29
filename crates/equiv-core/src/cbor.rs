@@ -184,10 +184,10 @@ impl<'a> Reader<'a> {
                     if km != 0 {
                         return Err(CborError::NonUintMapKey);
                     }
-                    if let Some((last, _)) = entries.last() {
-                        if kv <= *last {
-                            return Err(CborError::UnsortedMapKeys);
-                        }
+                    if let Some((last, _)) = entries.last()
+                        && kv <= *last
+                    {
+                        return Err(CborError::UnsortedMapKeys);
                     }
                     entries.push((kv, self.value(depth + 1)?));
                 }

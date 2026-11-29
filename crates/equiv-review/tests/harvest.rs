@@ -5,6 +5,7 @@
 //! - harvested inputs are bound into the receipt (spec hash and count), and a
 //!   review with none is byte-identical to one without the feature;
 //! - a counterexample on a harvested input is reported first.
+//!
 //! (require python3 on PATH)
 use equiv_review::harvest::{expand_paths, harvest};
 use equiv_review::{

@@ -76,7 +76,7 @@ fn thin_equivalent_is_labelled_in_the_receipt() {
         ref v => panic!("expected equivalent, got {v:?}"),
     };
     let v = thin_evidence(n, r1.exceptions).expect("must be thin");
-    assert!(v >= 1 && v < THIN_K, "value-returning inputs: {v}");
+    assert!((1..THIN_K).contains(&v), "value-returning inputs: {v}");
     assert_eq!(r1.tier, "tested-thin");
     assert_eq!(r1.sha256(), r2.sha256(), "receipt reproducible");
 }

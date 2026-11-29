@@ -750,16 +750,16 @@ fn prepare_review(args: &Map<String, Value>) -> Result<Run, String> {
         .map(|d| &d.status)
     {
         Some(DetectedStatus::Checkable { args: hints }) => {
-            if let Some(given) = &supplied {
-                if given != hints {
-                    return Err(format!(
-                        "the `signature` you gave (`{}`) differs from the type hints of `{function}` (`{}`). The \
+            if let Some(given) = &supplied
+                && given != hints
+            {
+                return Err(format!(
+                    "the `signature` you gave (`{}`) differs from the type hints of `{function}` (`{}`). The \
                          hints are what the function declares, so they are what equiv checks with: drop \
                          `signature`, or fix the hints if they are wrong. {NOTHING_RUN}",
-                        signature_text(given),
-                        signature_text(hints)
-                    ));
-                }
+                    signature_text(given),
+                    signature_text(hints)
+                ));
             }
             (hints.clone(), false)
         }

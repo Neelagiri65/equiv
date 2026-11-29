@@ -26,7 +26,7 @@ fn from_hex(s: &str) -> Result<Vec<u8>, String> {
     if !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("not hex: only the characters 0-9 and a-f are allowed".into());
     }
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return Err("odd-length hex".into());
     }
     (0..s.len() / 2)
@@ -494,13 +494,13 @@ fn run() -> Result<u8, String> {
                         equiv_review::python_minor(reference_python.as_deref()),
                         equiv_review::python_minor(candidate_python.as_deref()),
                     );
-                    if let (Some(r), Some(c)) = &minors {
-                        if r != c {
-                            return Err(format!(
-                                "review: --same-host compares floats bit-exactly on one machine and one Python; the reference side \
+                    if let (Some(r), Some(c)) = &minors
+                        && r != c
+                    {
+                        return Err(format!(
+                            "review: --same-host compares floats bit-exactly on one machine and one Python; the reference side \
                                  is Python {r} and the candidate side is Python {c}. Nothing was run"
-                            ));
-                        }
+                        ));
                     }
                 }
                 Some(equiv_review::Sides {
