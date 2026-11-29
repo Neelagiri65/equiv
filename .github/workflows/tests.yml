@@ -32,3 +32,32 @@ jobs:
         run: cargo test --workspace
       - name: cargo test engine with uncertified-proofs (keeps the gated BMC path from rotting)
         run: cargo test -p equiv-engine --features uncertified-proofs
+
+  # Formatting and lint gate: rustfmt must report no change, clippy no warning (settings in clippy.toml).
+  lint:
+    name: lint (rustfmt, clippy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Toolchain components
+        run: rustup component add rustfmt clippy && rustc --version && cargo clippy --version
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+      - name: cargo clippy (deny warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: cargo clippy engine with uncertified-proofs
+        run: cargo clippy -p equiv-engine --features uncertified-proofs --all-targets -- -D warnings
+
+  # Dependency gate (policy in deny.toml): published security advisories, yanked crates, licences, sources.
+  deps:
+    name: dependencies (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2.1.1
+        with:
+          command: check

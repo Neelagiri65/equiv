@@ -22,6 +22,10 @@ lto = "thin"
 cargo-dist-version = "0.32.0"
 ci = "github"
 installers = ["shell", "powershell"]
+# Each release gets a CycloneDX bill of materials (cargo-cyclonedx) and GitHub artifact attestations
+# (Sigstore-signed build provenance, checked with `gh attestation verify <file> --repo Neelagiri65/equiv`).
+cargo-cyclonedx = true
+github-attestations = true
 targets = [
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
