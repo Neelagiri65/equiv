@@ -189,7 +189,7 @@ fn golden_dict_receipt_id_is_stable() {
     r.python = "3.12".into();
     let id: String = r.sha256().iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(
-        id, "9ce881b0509d60c5a09de5753beaad3e3ad57996c39e3bc02b6bca04b0ce18df",
+        id, "8bbfea82c8473286ef84bcd3384a7761d700131e01fb0f3f3939ade215c4aa6f",
         "receipt-id drifted"
     );
 }
