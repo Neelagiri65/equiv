@@ -156,5 +156,5 @@ release carries two extra things, made by cargo-dist in `.github/workflows/relea
   version and licence.
 
 What the CI checks before a release: `cargo fmt --check`, `cargo clippy -D warnings`, and `cargo deny check` (no
-crate with a published security advisory, no yanked crate, permissive licences only, crates from crates.io only; the
+crate with a published security advisory, no yanked crate, no unmaintained direct dependency, permissive licences only, crates from crates.io only; the
 policy is `deny.toml`). An attestation says where a binary was built. It does not say the code is correct.
